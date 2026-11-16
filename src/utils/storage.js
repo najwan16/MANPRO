@@ -1,5 +1,5 @@
 export const STORAGE_KEY='simagang:v3:demo';
-export function emptyState(){return {schemaVersion:3,user:null,profiles:{},free:null,freeDraft:{},freeTimer:null,freeTrials:{},freeDrafts:{},freeTimers:{},taskTimers:{},orders:[],entitlements:[],attempts:[],activeAttemptId:null};}
+export function emptyState(){return {schemaVersion:3,user:null,profiles:{},free:null,freeDraft:{},freeTimer:null,freeTrials:{},freeDrafts:{},freeTimers:{},taskTimers:{},orders:[],entitlements:[],attempts:[],activeAttemptId:null,groups:[],sharedArtifacts:[],mentoringRequests:[]};}
 export function readState(){try {const obj=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');return obj?.schemaVersion===3?obj:emptyState();}catch{return emptyState();}}
 export function writeState(data){localStorage.setItem(STORAGE_KEY,JSON.stringify(data));return data;}
 export function updateState(change){const state=readState();change(state);return writeState(state);}

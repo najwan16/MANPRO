@@ -1,8 +1,8 @@
 # SiMagang MVP v3 — Pre-Internship Work Simulation
 
-**SiMagang adalah prototipe akademik Manajemen Produk** untuk mencoba pekerjaan System Analyst secara gratis, melihat feedback, lalu menjalankan satu proyek lengkap melalui *demo checkout*. Pengguna mengirim setiap tugas satu kali, memperoleh penilaian berbasis aturan, dan dapat mengunduh portofolio latihan maupun sertifikat bila memenuhi syarat.
+SiMagang menyediakan proyek praktik pekerjaan individu dan kelompok. Peserta memilih proyek, mengerjakan tugas sesuai peran, melihat penilaian individual, lalu mengunduh laporan dan portofolio. Admin mengelola perusahaan, proyek, peran, tugas, dan mentor.
 
-> **TRANSPARANSI:** perusahaan dan supervisor fiktif. Mode autentikasi, checkout, entitlement, sertifikat, dan penyimpanan menggunakan browser lokal. Tidak menerima pembayaran sungguhan, tidak memiliki mitra resmi, tidak menerbitkan sertifikasi profesi, dan tidak membuktikan dampak penempatan kerja.
+Katalog lokal memakai perusahaan ilustratif dan checkout demonstrasi tanpa pembayaran nyata. Mode `VITE_APP_MODE=demo` menyimpan data pada browser; mode `VITE_APP_MODE=supabase` memakai autentikasi dan penyimpanan Supabase. Sertifikat adalah bukti penyelesaian simulasi, bukan sertifikasi profesi.
 
 ## Menjalankan aplikasi dengan Supabase Auth
 
@@ -50,12 +50,13 @@ npm run preview
 
 | Simulasi | Status |
 |---|---|
-| System Analyst — Requirement Analysis & Validation | **Fungsional lengkap** |
-| Data Analyst | Preview, checkout nonaktif |
-| UI/UX Designer | Preview, checkout nonaktif |
-| Digital Marketing | Preview, checkout nonaktif |
+| System Analyst — Requirement Analysis & Validation | Individu, tersedia |
+| Data Analyst | Individu, tersedia |
+| UI/UX Designer | Individu, tersedia |
+| Digital Marketing | Individu, tersedia |
+| Tim Produk Digital | Kelompok, tersedia di katalog lokal; perlu seed pada Supabase |
 
-Semua perusahaan dan konteks adalah fiktif. Tool internal berbentuk structured workspace yang dapat digunakan dan artefak diunduh sebagai Markdown (`.md`). Link diagrams.net pada tugas User Story merupakan latihan opsional; file eksternal tidak dinilai otomatis.
+Panduan migrasi dan batasan pengujian fitur kelompok/mentor: [GROUP_AND_MENTORING.md](docs/GROUP_AND_MENTORING.md). Semua perusahaan pada katalog lokal adalah ilustratif. Laporan dan portofolio dapat diunduh sebagai Markdown (`.md`); lampiran tugas milik sendiri memerlukan Supabase Storage.
 
 ## Data dan reset
 

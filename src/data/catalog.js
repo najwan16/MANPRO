@@ -1,13 +1,18 @@
 import { tasks as systemAnalystTasks } from "./systemAnalyst.js";
+import { tasksForRole } from "./projectModel.js";
+import { frontendCompany, frontendCourse } from "./frontendCourse.js";
 
 const defaultCompanies = [
+  frontendCompany,
   { id: "nusa", name: "PT Nusa Digital Solusi", initials: "ND", desc: "Perusahaan teknologi ilustratif untuk studi kasus System Analyst.", color: "#e7efff" },
+  { id: "sagara", name: "PT Sagara Teknologi", initials: "ST", desc: "Perusahaan SaaS ilustratif yang membangun platform operasional untuk bisnis Indonesia.", color: "#e9f3ff" },
   { id: "data", name: "PT Data Cakrawala", initials: "DC", desc: "Perusahaan ritel digital ilustratif yang menggunakan data untuk mengambil keputusan bisnis.", color: "#e8f5f3" },
   { id: "kreasi", name: "PT Kreasi Visual Nusantara", initials: "KV", desc: "Studio produk digital ilustratif yang merancang pengalaman untuk pengguna Indonesia.", color: "#f6ecff" },
   { id: "aksara", name: "PT Aksara Media Kreatif", initials: "AM", desc: "Agensi pemasaran ilustratif yang membantu brand menjangkau audiens digital.", color: "#fff2e5" },
 ];
 
 const defaultSimulations = [
+  frontendCourse,
   {
     id: "system-analyst", company: "nusa", category: "Teknologi Informasi", role: "System Analyst",
     title: "Requirement Analysis & Validation", level: "Pemula", duration: "90–120 menit", price: 19000, status: "ready",
@@ -85,6 +90,53 @@ const defaultSimulations = [
         fields: [{ id: "metrics", label: "Pilih tepat 2 metrik", type: "multi", minSelections: 2, maxSelections: 2, options: [["ctr", "Click-through rate ke halaman produk"], ["conversion", "Conversion rate pembelian"], ["color", "Jumlah warna pada materi kampanye"], ["likes", "Jumlah suka tanpa konteks tujuan"]] }, { id: "action", label: "Tindakan optimasi jika hasil di bawah target (minimal 20 karakter)", type: "textarea", minlength: 20 }], expected: { metrics: ["ctr", "conversion"] }, weights: { metrics: 100 }, feedback: { metrics: "CTR mengukur kunjungan dari iklan, sedangkan conversion rate mengukur pembelian." } },
     ],
   },
+  {
+    id: "backend-api-team", company: "sagara", category: "Teknologi Informasi", role: "Backend Engineer", title: "Bangun Layanan Backend OrderHub", level: "Pemula", duration: "150 menit", price: 29000, status: "ready",
+    projectType: "group", maxMembers: 3, certificateScoreThreshold: 70, mentoringEnabled: true,
+    roles: [
+      { id: "api-developer", name: "Backend API Developer", description: "Merancang endpoint, validasi request, dan kontrak respons layanan.", skills: ["REST API", "Validasi", "HTTP"], capacity: 1 },
+      { id: "database-engineer", name: "Database Engineer", description: "Menyusun model data, relasi, dan aturan integritas transaksi.", skills: ["SQL", "Data Modeling", "Integritas Data"], capacity: 1 },
+      { id: "qa-devops", name: "QA & DevOps Engineer", description: "Menyiapkan pengujian API, observabilitas, dan rencana rilis yang aman.", skills: ["API Testing", "CI/CD", "Monitoring"], capacity: 1 },
+    ],
+    skills: ["REST API", "SQL", "Testing", "Deployment", "Dokumentasi Teknis"], tools: ["Lembar kerja API", "SQL", "Postman (opsional)", "Diagram arsitektur"],
+    teaser: "Bangun fondasi backend layanan order secara kolaboratif dari kontrak API sampai rencana rilis.", icon: "server", tag: "Tersedia",
+    summary: "Bekerja sebagai tim backend untuk merancang layanan order yang aman, konsisten, mudah diuji, dan siap dikembangkan.",
+    description: "OrderHub membutuhkan backend terstruktur untuk menerima pesanan, menyimpan data pelanggan, dan memberi status proses yang konsisten kepada aplikasi klien.",
+    about: "Setiap peserta memilih satu role dan menghasilkan artefak teknis sesuai tanggung jawabnya. Tugas kickoff dibaca bersama, sementara rancangan API, model database, dan quality gate dikerjakan oleh role masing-masing.",
+    caseName: "OrderHub Service", caseProblem: "Pesanan sering memiliki status yang tidak konsisten karena aplikasi mencatat proses secara terpisah tanpa kontrak API, model data, dan pengujian yang jelas.",
+    deliverable: "API contract, data model, test plan, dan release checklist",
+    sharedArtifacts: ["Brief OrderHub: create order, idempotency, status lifecycle, dan batasan keamanan.", "Contoh referensi: gunakan status pending, confirmed, cancelled; validasi dilakukan di server."],
+    projectTasks: [
+      { id: "backend-kickoff", shared: true, title: "Pahami brief dan batasan layanan", duration: "20 menit", question: "Pilih tiga keputusan yang wajib disepakati seluruh tim sebelum backend dikembangkan.", deliverable: "Catatan kickoff bersama", fields: [{ id: "decisions", label: "Pilih tepat 3 keputusan", type: "multi", minSelections: 3, maxSelections: 3, options: [["contract", "Kontrak request dan response API"], ["status", "Siklus status order yang valid"], ["integrity", "Aturan integritas dan idempotensi"], ["color", "Warna tombol aplikasi"]] }], expected: { decisions: ["contract", "status", "integrity"] }, weights: { decisions: 100 }, feedback: { decisions: "Kontrak, lifecycle status, dan integritas menyatukan keputusan lintas role." } },
+      { id: "backend-api-contract", roleId: "api-developer", title: "Rancang kontrak API order", duration: "35 menit", question: "Tentukan endpoint dan aturan validasi untuk membuat order agar klien dapat mengirim data secara konsisten.", deliverable: "API contract create order", fields: [{ id: "method", label: "HTTP method", type: "select", options: [["", "Pilih method"], ["post", "POST /orders"], ["get", "GET /orders untuk membuat data"], ["delete", "DELETE /orders untuk membuat data"]] }, { id: "validation", label: "Validasi server (minimal 20 karakter)", type: "textarea", minlength: 20 }], expected: { method: "post" }, weights: { method: 50, validation: 50 }, feedback: { method: "POST digunakan untuk membuat resource baru, sedangkan validasi tetap dilakukan di server." }, sharedDependencies: [{ roleId: "database-engineer", fallback: "Gunakan field order_id, customer_id, items, total_amount, dan status sebagai referensi awal." }] },
+      { id: "backend-data-model", roleId: "database-engineer", title: "Susun model data dan integritas", duration: "35 menit", question: "Pilih struktur yang menjaga order, pelanggan, dan item tetap konsisten ketika satu order memiliki beberapa produk.", deliverable: "Data model dan aturan integritas", fields: [{ id: "model", label: "Model data", type: "select", options: [["", "Pilih model"], ["normalized", "orders, customers, dan order_items dengan foreign key"], ["blob", "Simpan seluruh data dalam satu kolom teks"], ["duplicate", "Salin data pelanggan ke setiap item tanpa relasi"]] }, { id: "integrity", label: "Aturan integritas (minimal 20 karakter)", type: "textarea", minlength: 20 }], expected: { model: "normalized" }, weights: { model: 50, integrity: 50 }, feedback: { model: "Tabel terpisah dengan foreign key menjaga relasi dan mencegah duplikasi data." }, sharedDependencies: [{ roleId: "api-developer", fallback: "Gunakan kontrak POST /orders dan idempotency key sebagai input layanan." }] },
+      { id: "backend-quality-gate", roleId: "qa-devops", title: "Siapkan pengujian dan rencana rilis", duration: "35 menit", question: "Pilih quality gate yang perlu dilewati sebelum layanan order dirilis ke staging.", deliverable: "Test plan dan release checklist", fields: [{ id: "tests", label: "Pilih tepat 2 pengujian", type: "multi", minSelections: 2, maxSelections: 2, options: [["contract", "Contract test untuk request dan response"], ["idempotency", "Test pengiriman request ulang dengan idempotency key"], ["manual-color", "Memeriksa warna dashboard secara manual"], ["skip", "Melewati test agar rilis lebih cepat"]] }, { id: "observability", label: "Monitoring dan rollback (minimal 20 karakter)", type: "textarea", minlength: 20 }], expected: { tests: ["contract", "idempotency"] }, weights: { tests: 60, observability: 40 }, feedback: { tests: "Contract test dan idempotency test memeriksa risiko utama layanan order." }, sharedDependencies: [{ roleId: "api-developer", fallback: "Uji endpoint POST /orders dengan response 201, 400, dan 409." }] },
+    ],
+  },
+  {
+    id: "product-booking-team", company: "nusa", category: "Teknologi Informasi", role: "Tim Produk Digital",
+    title: "Rancang Layanan Pemesanan Ruang", level: "Pemula", duration: "90 menit", price: 19000, status: "ready",
+    projectType: "group", maxMembers: 3,
+    roles: [
+      { id: "analyst", name: "Analis Sistem", description: "Merumuskan kebutuhan dan aturan pemesanan.", skills: ["Analisis kebutuhan"], capacity: 2 },
+      { id: "designer", name: "Desainer UI/UX", description: "Menyusun alur dan rancangan antarmuka.", skills: ["Alur pengguna"], capacity: 1 },
+    ],
+    skills: ["Analisis kebutuhan", "Rancangan pengalaman pengguna"], tools: ["Lembar kerja proyek"],
+    teaser: "Kerjakan studi kasus produk bersama tim dengan peran yang jelas.", icon: "workflow", tag: "Tersedia",
+    summary: "Bergabung dalam tim produk untuk merancang layanan pemesanan ruang. Pilih peran sesuai keahlianmu dan kerjakan kontribusimu sendiri.",
+    description: "Tim produk diminta memperbaiki proses pemesanan ruang rapat yang sering bentrok.",
+    about: "Setiap anggota memilih peran dan menyelesaikan tugasnya sendiri. Tim tetap dapat bekerja meski ada peran yang belum terisi.",
+    caseName: "Sistem Pemesanan Ruang", caseProblem: "Jadwal ruangan sering bentrok karena pencatatan tersebar.",
+    deliverable: "Ringkasan kebutuhan atau rancangan alur pemesanan sesuai peran",
+    projectTasks: [
+      { id: "booking-requirements", roleId: "analyst", title: "Tentukan kebutuhan utama", duration: "30 menit", question: "Tentukan kebutuhan yang paling penting untuk mencegah bentrokan jadwal.", deliverable: "Ringkasan kebutuhan", fields: [
+        { id: "priority", label: "Kebutuhan utama", type: "select", options: [["", "Pilih kebutuhan"], ["availability", "Tampilkan ketersediaan ruang secara langsung"], ["color", "Ubah warna halaman utama"]] },
+      ], expected: { priority: "availability" }, weights: { priority: 100 }, feedback: { priority: "Ketersediaan ruang membantu pengguna menghindari jadwal yang bentrok." } },
+      { id: "booking-flow", roleId: "designer", title: "Susun alur pemesanan", duration: "30 menit", question: "Pilih informasi yang perlu dilihat pengguna sebelum mengonfirmasi pemesanan.", deliverable: "Rancangan alur", fields: [
+        { id: "information", label: "Informasi penting", type: "select", options: [["", "Pilih informasi"], ["schedule", "Jadwal dan kapasitas ruang"], ["animation", "Animasi dekoratif"]] },
+      ], expected: { information: "schedule" }, weights: { information: 100 }, feedback: { information: "Jadwal dan kapasitas membantu pengguna memilih ruang yang sesuai." } },
+    ],
+  },
 ];
 
 export let companies = defaultCompanies;
@@ -95,8 +147,12 @@ export let simulations = defaultSimulations;
 export function hydrateCatalog(companyRows, simulationRows, taskRows) {
   if (!Array.isArray(simulationRows) || simulationRows.length === 0) return false;
   const mappedCompanies = (companyRows || []).map((row) => ({ ...row.definition, id: row.id, name: row.name }));
+  if (!mappedCompanies.some((company) => company.id === frontendCompany.id)) mappedCompanies.unshift(frontendCompany);
   const mappedSimulations = simulationRows.map((row) => {
-    const definition = row.definition || {};
+    // The Frontend course is also shipped with the app because older Supabase
+    // seeds may contain only its id, price, and task foreign keys. Preserve
+    // the authored local metadata until the remote row has the full shape.
+    const definition = { ...(row.id === frontendCourse.id ? frontendCourse : {}), ...(row.definition || {}) };
     const rowsForSimulation = (taskRows || []).filter((task) => task.simulation_id === row.id)
       .sort((a, b) => a.sequence - b.sequence)
       .map((task) => ({ ...task.definition, id: task.id }));
@@ -104,20 +160,30 @@ export function hydrateCatalog(companyRows, simulationRows, taskRows) {
     // normalized task rows, but use that snapshot if a deployment is missing
     // task rows (or its read policy hasn't been applied yet).
     const embeddedTasks = Array.isArray(definition.projectTasks) ? definition.projectTasks : [];
-    const projectTasks = rowsForSimulation.length ? rowsForSimulation : embeddedTasks;
+    // A bootstrap migration may create normalized Frontend task rows with an
+    // empty definition only to satisfy entitlement/attempt foreign keys. Keep
+    // the authored local workflow in that case instead of replacing it with
+    // six empty task definitions.
+    const frontendBootstrapRows = row.id === frontendCourse.id
+      && rowsForSimulation.length > 0
+      && rowsForSimulation.every((task) => Object.keys(task).length <= 1);
+    const projectTasks = frontendBootstrapRows || (row.id === frontendCourse.id && !rowsForSimulation.length && !embeddedTasks.length)
+      ? frontendCourse.projectTasks
+      : rowsForSimulation.length ? rowsForSimulation : embeddedTasks;
     const clean = (value) => String(value || "").trim();
     const roleName = [row.role_name, definition.role_name, definition.role, row.title, definition.title]
       .map(clean).find((value) => /[\p{L}\p{N}]/u.test(value)) || "Simulasi pekerjaan";
     const title = clean(row.title) || clean(definition.title) || roleName;
     return { ...definition, id: row.id, company: row.company_id, role_name: roleName, role: roleName, title, status: row.status, price: row.price_idr, projectTasks };
   });
+  if (!mappedSimulations.some((simulation) => simulation.id === frontendCourse.id)) mappedSimulations.unshift(frontendCourse);
   companies = mappedCompanies;
   simulations = mappedSimulations;
   return true;
 }
 
 export const getSimulation = (id) => simulations.find((simulation) => simulation.id === id);
-export const getSimulationTasks = (simulation) => {
+export const getSimulationTasks = (simulation, roleId) => {
   if (!simulation) return [];
   const configured = Array.isArray(simulation.projectTasks) ? simulation.projectTasks : [];
   if (simulation.id === "system-analyst") {
@@ -125,9 +191,9 @@ export const getSimulationTasks = (simulation) => {
     // Use them when the remote catalog is missing or only partially seeded.
     const expectedIds = systemAnalystTasks.map((task) => task.id);
     const completeCatalog = expectedIds.every((id) => configured.some((task) => task.id === id));
-    return completeCatalog ? expectedIds.map((id) => configured.find((task) => task.id === id)) : systemAnalystTasks;
+    return tasksForRole(simulation, roleId, completeCatalog ? expectedIds.map((id) => configured.find((task) => task.id === id)) : systemAnalystTasks);
   }
-  return configured;
+  return tasksForRole(simulation, roleId, configured);
 };
 export const getProjectTask = (id) => {
   for (const simulation of simulations) {

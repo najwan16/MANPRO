@@ -1,19 +1,22 @@
 import { api, authApi, isSupabase } from "./services/index.js";
-import { completion, certificateEligible } from "./assessment/rubricEngine.js";
+import { completion, certificateEligible, submittedTask, certificateScoreThreshold } from "./assessment/rubricEngine.js";
+import { frontendProjectIssues } from "./assessment/frontendProject.js";
 import { tasks, taskById } from "./data/systemAnalyst.js";
 import { getFreeTrial } from "./data/freeTrials.js";
 import { getSimulation, getSimulationTasks, getProjectTask, hydrateCatalog } from "./data/catalog.js";
+import { projectType } from "./data/projectModel.js";
 import { downloadText } from "./utils/storage.js";
 import { readForm, fieldName, esc } from "./utils/helpers.js";
 import { Navbar } from "./components/navbar.js";
 import { Footer } from "./components/footer.js";
 import { toast, ico } from "./components/ui.js";
 import { artifact } from "./components/artifacts.js";
+import { frontendPreviewDocument } from "./components/frontendPreview.js";
 
 // Halaman Modular
 import { HomePage } from "./pages/home.js";
 import { DashboardPage } from "./pages/dashboard.js";
-import { WorkspacePage } from "./pages/workspace.js";
+import { WorkspacePage, genericArtifact } from "./pages/workspace.js";
 import { ProfilePage } from "./pages/profile.js";
 import { PortfolioPage, formatPortfolio } from "./pages/portfolio.js";
 import { ReportPage, formatReport } from "./pages/report.js";
@@ -22,19 +25,153 @@ import { InformationPage } from "./pages/information.js";
 import { AuthPage } from "./pages/auth.js";
 import { ExplorePage, renderCatalogList } from "./pages/explore.js";
 import { DetailPage } from "./pages/detail.js";
+import { GroupPage } from "./pages/group.js";
 import { ProgressPage } from "./pages/progress.js";
 import { FreePage, FreeResultPage } from "./pages/free.js";
 import { CheckoutPage } from "./pages/checkout.js";
-import { AdminPage, AdminReviewsPage, adminSimulationPayload, taskEditorHtml, collectTaskEditor } from "./pages/admin.js";
+import { AdminPage, adminSimulationPayload, taskEditorHtml, collectTaskEditor } from "./pages/admin.js";
+import { MentorReviewsPage } from "./pages/mentorReviews.js";
+import { AdminMentorsPage } from './pages/adminMentors.js';
+import { MentoringPage } from './pages/mentoring.js';
+import { ChatPage } from './pages/chat.js';
 
 const app = document.getElementById("app");
-const catalogFilters = { search: "", category: "all" };
+const catalogFilters = { search: "", category: "all", company: "all", projectType: "all" };
 let entitlementRefresh = null;
 let adminAccess = false;
+let mentorAccess = false;
+// Prevent the initial Supabase bootstrap from clearing a session that was
+// created while the user was completing the login or registration form.
+let authFlowInProgress = false;
+let pendingMentorCount = 0;
+let mentoringData = null;
+let mentoringLoading = false;
+let mentoringError = '';
+let mentoringPoll = null;
+let mentoringRealtimeChannel = null;
+let mentoringRealtimeRefreshTimer = null;
+let appRealtimeChannel = null;
+let liveRefreshTimer = null;
+let liveRefreshInFlight = false;
+let adminMentors = null;
+let adminMentorsLoading = false;
+let adminMentorsError = '';
 let adminCatalog = null;
 let adminCatalogLoading = false;
-let adminReviews = null;
-let adminReviewsLoading = false;
+let mentorReviews = null;
+let mentorReviewsLoading = false;
+let mentorReviewsError = '';
+let groupArtifacts = null;
+let groupArtifactsLoading = false;
+async function refreshMentorQueue() {
+  if (!isSupabase || !adminAccess) return;
+  const data = await authApi.getMentorsAndAssignments();
+  const count = (data.enrollments || []).filter(item => !item.mentor_user_id).length;
+  if (count !== pendingMentorCount) { pendingMentorCount = count; render(false); }
+}
+setInterval(() => { refreshMentorQueue().catch(() => {}); }, 30000);
+
+function stopMentoringRealtime() {
+  if (mentoringRealtimeRefreshTimer) {
+    clearTimeout(mentoringRealtimeRefreshTimer);
+    mentoringRealtimeRefreshTimer = null;
+  }
+  if (mentoringRealtimeChannel) {
+    authApi.removeMentoringSubscription(mentoringRealtimeChannel).catch(() => {});
+    mentoringRealtimeChannel = null;
+  }
+}
+
+function startMentoringRealtime() {
+  if (!isSupabase || !api.state().user || mentoringRealtimeChannel) return;
+  mentoringRealtimeChannel = authApi.subscribeToMentoring(() => {
+    if (mentoringRealtimeRefreshTimer) clearTimeout(mentoringRealtimeRefreshTimer);
+    mentoringRealtimeRefreshTimer = setTimeout(async () => {
+      mentoringRealtimeRefreshTimer = null;
+      if (document.hidden || !['mentoring', 'mentor', 'chat', 'progress'].includes(route().split('/')[0])) return;
+      try {
+        mentoringData = await authApi.getMentoringData();
+        mentoringError = '';
+        render(false);
+      } catch (error) {
+        mentoringError = error.message;
+        render(false);
+      }
+    }, 250);
+  });
+}
+
+function stopAppRealtime() {
+  if (appRealtimeChannel) {
+    authApi.removeAppDataSubscription(appRealtimeChannel).catch(() => {});
+    appRealtimeChannel = null;
+  }
+}
+
+const dataSignature = value => JSON.stringify(value || null);
+
+async function refreshLiveView() {
+  if (!isSupabase || !api.state().user || document.hidden || liveRefreshInFlight) return;
+  liveRefreshInFlight = true;
+  const currentRoute = route();
+  const [name] = currentRoute.split('/');
+  let changed = false;
+  try {
+    if (['dashboard', 'explore', 'detail', 'progress'].includes(name)) {
+      changed = await api.refreshEntitlements();
+    }
+    if (['detail', 'progress', 'mentoring', 'mentor', 'chat'].includes(name)) {
+      const next = await authApi.getMentoringData();
+      changed = dataSignature(next) !== dataSignature(mentoringData) || changed;
+      mentoringData = next;
+      mentoringError = '';
+    } else if (name === 'admin') {
+      const next = await authApi.getAdminCatalog();
+      changed = dataSignature(next) !== dataSignature(adminCatalog);
+      adminCatalog = next;
+    } else if (name === 'admin-mentors') {
+      const [next, catalog] = await Promise.all([authApi.getMentorsAndAssignments(), authApi.getAdminCatalog()]);
+      changed = dataSignature(next) !== dataSignature(adminMentors) || dataSignature(catalog) !== dataSignature(adminCatalog);
+      adminMentors = next;
+      adminCatalog = catalog;
+      pendingMentorCount = (next.enrollments || []).filter(item => !item.mentor_user_id).length;
+    } else if (name === 'mentor-reviews') {
+      const next = await authApi.getMentorSubmissionReviews();
+      changed = dataSignature(next) !== dataSignature(mentorReviews);
+      mentorReviews = next;
+    } else if (name === 'group') {
+      const simulationId = currentRoute.split('/')[1];
+      const before = dataSignature({ group: api.getGroupForSimulation(simulationId), artifacts: groupArtifacts });
+      await api.refreshGroups();
+      if (typeof api.getSharedArtifacts === 'function') groupArtifacts = await api.getSharedArtifacts(simulationId);
+      changed = before !== dataSignature({ group: api.getGroupForSimulation(simulationId), artifacts: groupArtifacts });
+    }
+    if (changed && route() === currentRoute) render(false);
+  } catch (error) {
+    console.warn('Automatic data refresh failed:', error.message);
+  } finally {
+    liveRefreshInFlight = false;
+  }
+}
+
+function scheduleLiveViewRefresh(delay = 250) {
+  if (liveRefreshTimer) clearTimeout(liveRefreshTimer);
+  liveRefreshTimer = setTimeout(() => {
+    liveRefreshTimer = null;
+    refreshLiveView();
+  }, delay);
+}
+
+function startAppRealtime() {
+  if (!isSupabase || !api.state().user || appRealtimeChannel) return;
+  appRealtimeChannel = authApi.subscribeToAppData(() => scheduleLiveViewRefresh());
+}
+
+setInterval(() => scheduleLiveViewRefresh(0), 20000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) scheduleLiveViewRefresh(0);
+});
+window.addEventListener('online', () => scheduleLiveViewRefresh(0));
 const resolveTaskConfig = (id) => {
   const projectTask = getProjectTask(id);
   if (projectTask) return {
@@ -63,6 +200,20 @@ const go = (target) => {
   location.hash = "#/" + target;
   if (route() === target) render(true);
 };
+
+// Assigning the same hash does not emit a `hashchange` event. Keep navigation
+// deterministic after authentication and for links that point to the current
+// route.
+const navigate = (target) => {
+  const next = `#/${target}`;
+  if (location.hash === next) render(true);
+  else location.hash = next;
+};
+
+const withTimeout = (promise, timeoutMs, message) => Promise.race([
+  promise,
+  new Promise((_, reject) => setTimeout(() => reject(new Error(message)), timeoutMs)),
+]);
 
 const pendingKey = "simagang:v3:pending";
 const setPending = (target) => sessionStorage.setItem(pendingKey, target);
@@ -109,6 +260,16 @@ const renderAdminTask = (form, index, taskData = null) => {
   const current = Math.max(0, Math.min(index, tasks.length - 1));
   form.dataset.currentTask = String(current);
   document.getElementById("admin-task-editor").innerHTML = taskEditorHtml([tasks[current]], current);
+  if (form.elements.projectType?.value === 'group') {
+    const card = document.querySelector('#admin-task-editor [data-task-card]');
+    const roleOptions = String(form.elements.roles_config?.value || '').split('\n').map(line => line.trim()).filter(Boolean).map(line => {
+      const [id, name] = line.split('|').map(part => part.trim());
+      return `<option value="${esc(id)}" ${tasks[current]?.definition?.roleId === id ? 'selected' : ''}>${esc(name || id)}</option>`;
+    }).join('');
+    const sharedSelected = tasks[current]?.definition?.shared === true || tasks[current]?.definition?.roleId === 'shared' || tasks[current]?.definition?.roleId === 'common';
+    const references = (tasks[current]?.definition?.sharedDependencies || []).map(item => `${item.roleId} | ${item.fallback}`).join('\n');
+    card?.insertAdjacentHTML('afterbegin', `<label class="work-field"><span>Peran penanggung jawab tugas *</span><select data-task-field="roleId" required><option value="">Pilih peran</option><option value="__shared__" ${sharedSelected ? 'selected' : ''}>Tugas bersama untuk semua peran</option>${roleOptions}</select></label><label class="work-field"><span>Referensi untuk peran lain (opsional: id peran | contoh artefak)</span><textarea data-task-field="sharedDependencies" rows="2" placeholder="designer | Contoh alur pemesanan yang disiapkan admin">${esc(references)}</textarea></label>`);
+  }
   const deliverableInput = document.querySelector('#admin-task-editor [data-task-field="deliverable"]');
   if (deliverableInput?.type === "hidden") {
     const deliverable = deliverableInput.value || "Hasil pekerjaan";
@@ -165,12 +326,20 @@ const ensureAdminMetadataFields = () => {
     <label class="work-field"><span>Masalah / konteks kasus *</span><textarea name="caseProblem" rows="3" required placeholder="Jelaskan masalah yang harus diselesaikan peserta."></textarea></label>
     <label class="work-field"><span>Deliverable utama simulasi *</span><input name="deliverable" required maxlength="180" placeholder="Contoh: User journey dan rencana usability test" /></label>
     <label class="work-field"><span>Tools (satu per baris)</span><textarea name="tools" rows="2" placeholder="Contoh: Figma (opsional)"></textarea></label>
+    <label class="work-field"><span>Referensi proyek bersama (satu per baris)</span><textarea name="sharedArtifacts" rows="2" placeholder="Contoh: Brief pemesanan ruang dari admin"></textarea></label>
     <label class="work-field"><span>Status publikasi *</span><select name="status" required><option value="draft">Draft (tidak tampil ke peserta)</option><option value="soon">Segera hadir</option><option value="ready">Tersedia di eksplorasi</option></select></label>
-    <label class="work-field admin-manual-review-toggle"><input type="checkbox" name="freeTrialEnabled"/> Sediakan uji coba gratis untuk simulasi ini</label>
+    <label class="work-field"><span>Jenis proyek</span><select name="projectType"><option value="individual">Individu</option><option value="group">Kelompok</option></select></label>
+    <div class="admin-group-config" data-admin-group-config hidden><label class="work-field"><span>Peran (satu per baris: id | nama | kapasitas | deskripsi | kompetensi dipisah koma)</span><textarea name="roles_config" rows="5" placeholder="analyst | Analis Sistem | 1 | Merumuskan kebutuhan | Analisis kebutuhan"></textarea></label><label class="work-field"><span>Jumlah maksimal anggota</span><input name="maxMembers" type="number" min="1" max="50" value="3" /></label><p class="admin-help">Setiap peran wajib memiliki tugas. Tambahkan referensi dalam briefing bila tugas memerlukan hasil dari peran yang belum terisi.</p></div>
+    <label class="work-field admin-manual-review-toggle"><input type="checkbox" name="mentoringEnabled"/> Sediakan pendampingan mentor</label>
+    <label class="work-field"><span>Asal mentor</span><select name="mentorSource"><option value="simagang">SiMagang</option><option value="company">Perusahaan</option></select></label>
     <label class="work-field"><span>Inisial perusahaan *</span><input name="company_initials" required maxlength="4" placeholder="Contoh: ND" /></label>
     <label class="work-field"><span>Warna perusahaan *</span><input name="company_color" type="color" value="#e7efff" required /></label>
     <label class="work-field"><span>Deskripsi perusahaan *</span><textarea name="company_desc" rows="2" required placeholder="Ringkasan perusahaan yang tampil di halaman detail."></textarea></label>
+    <label class="work-field"><span>Sumber konten studi kasus *</span><select name="content_source" required><option value="simagang_original">Dibuat oleh SiMagang</option><option value="company_provided">Disediakan perusahaan</option><option value="licensed">Berizin/lisensi</option></select></label>
+    <label class="work-field"><span>Status verifikasi perusahaan *</span><select name="verification_status" required><option value="demo">Demo/fiktif</option><option value="unverified">Belum diverifikasi</option><option value="verified">Terverifikasi</option></select></label>
+    <label class="work-field"><span>Nilai minimum certificate of completion</span><input name="certificateScoreThreshold" type="number" min="0" max="100" step="1" value="70" required /><small>Hanya berlaku untuk tugas wajib peserta yang sudah final dinilai.</small></label>
   `);
+  document.querySelector('#admin-simulation-form [data-builder-stage="price"] .admin-form-actions')?.insertAdjacentHTML('beforebegin', '<button class="btn btn-light" type="button" data-act="admin-preview">Pratinjau pengalaman peserta</button><div id="admin-preview" class="content-panel" hidden></div>');
 };
 const ensureAdminCompany = async (form) => {
   const name = String(form.elements.company_name.value || "").trim();
@@ -193,21 +362,32 @@ const ensureAdminCompany = async (form) => {
 };
 
 function frame(content, active = "home", options = {}) {
-  const s = { ...api.state(), isAdmin: adminAccess };
-  return `<a class="skip-link" href="#page-content">Lewati ke konten utama</a>${Navbar(active, s)}<main id="page-content" class="${options.full ? "main-full" : "main-content"}">${content}</main>${Footer(s)}<div id="toast" role="status" aria-live="polite"></div>`;
+  const s = { ...api.state(), isAdmin: adminAccess, isMentor: mentorAccess, pendingMentorCount };
+  const navigation = Navbar(active, s).replaceAll('>Mentor</a>', `>Mentor${pendingMentorCount ? ` <span class="pill pill-blue" aria-label="${pendingMentorCount} peserta menunggu mentor">${pendingMentorCount}</span>` : ''}</a>`);
+  return `<a class="skip-link" href="#page-content">Lewati ke konten utama</a>${navigation}<main id="page-content" class="${options.full ? "main-full" : "main-content"}">${content}</main>${Footer(s)}<div id="toast" role="status" aria-live="polite"></div>`;
 }
 
 function render(scroll = false) {
   const value = route();
   const [name, id, subId] = value.split("/");
+  if (isSupabase && api.state().user) startAppRealtime();
+  else stopAppRealtime();
+  if (isSupabase && ['mentoring', 'mentor', 'chat'].includes(name)) {
+    startMentoringRealtime();
+    if (!mentoringPoll) mentoringPoll = setInterval(async () => {
+      if (document.hidden || !['mentoring', 'mentor', 'chat'].includes(route().split('/')[0])) return;
+      try { mentoringData = await authApi.getMentoringData(); render(false); }
+      catch (error) { mentoringError = error.message; render(false); }
+    }, 15000);
+  } else {
+    stopMentoringRealtime();
+    if (mentoringPoll) { clearInterval(mentoringPoll); mentoringPoll = null; }
+  }
   if (["free", "free-result"].includes(name)) {
     const trialSimulationId = name === "free" && id === "start" ? subId || "system-analyst" : id || "system-analyst";
-    const trialSimulation = getSimulation(trialSimulationId);
-    if (!trialSimulation || trialSimulation.freeTrialEnabled === false || !getFreeTrial(trialSimulationId)) {
-      toast("Uji coba gratis tidak diaktifkan atau belum memiliki soal yang dapat dinilai otomatis.");
-      go(`detail/${trialSimulationId}`);
-      return;
-    }
+    toast("Akses gratis sudah dihentikan. Baca pengenalan pada detail simulasi, lalu aktifkan akses untuk mengikutinya.");
+    go(`detail/${trialSimulationId}`);
+    return;
   }
   if (isSupabase && ["detail", "explore", "dashboard", "progress"].includes(name) && api.state().user && !entitlementRefresh) {
     entitlementRefresh = api.refreshEntitlements()
@@ -217,31 +397,40 @@ function render(scroll = false) {
   }
   const s = api.state();
   const signedDashboard = name === "dashboard" && !!s.user;
-  const protectedRoutes = ["checkout", "welcome", "workspace", "report", "portfolio", "certificate", "profile", "restart", "admin", "admin-reviews"];
+  const protectedRoutes = ["dashboard", "checkout", "welcome", "workspace", "report", "portfolio", "certificate", "profile", "restart", "admin", "admin-mentors", "group", "mentoring", "mentor", "mentor-reviews", "chat"];
 
   if (name === "free" && id === "start") {
     const simulationId = subId || "system-analyst";
-    api.restartFree(simulationId);
-    go(`free/${simulationId}`);
+    toast("Akses gratis sudah dihentikan. Aktifkan simulasi untuk melanjutkan.");
+    go(`detail/${simulationId}`);
     return;
   }
+
+  // Keep old bookmarks working while the product uses one unified project flow.
+  if (name === "classes") { go("explore"); return; }
+  if (name === "class") { go(id ? `detail/${encodeURIComponent(id)}` : "explore"); return; }
 
   if (protectedRoutes.includes(name) && !s.user) {
     setPending(value);
     go("auth");
     return;
   }
-  if (["admin", "admin-reviews"].includes(name) && s.user && !adminAccess) {
+  if (["admin", "admin-mentors"].includes(name) && s.user && !adminAccess) {
     go("dashboard");
     toast(isSupabase ? "Akun ini belum memiliki akses admin." : "Ruang admin hanya tersedia melalui autentikasi Supabase.");
     return;
   }
+  if (name === "chat" && s.user && adminAccess) {
+    go("admin");
+    toast("Chat tersedia untuk peserta dan mentor.");
+    return;
+  }
+  if (name === 'mentor' && s.user && !mentorAccess) { go('dashboard'); toast('Akun ini belum memiliki penugasan mentor.'); return; }
+  if (name === 'mentor-reviews' && s.user && !mentorAccess) { go('dashboard'); toast('Ruang penilaian hanya tersedia untuk mentor.'); return; }
   if (name === "checkout" && s.user && api.hasAccess(id || "system-analyst")) {
     const simulation = getSimulation(id || "system-analyst");
-    const active = api.getActive(simulation?.id) || api.startAttempt(simulation?.id || "system-analyst");
-    const taskList = getSimulationTasks(simulation);
-    const nextTask = taskList.find((task) => !active.tasks?.[task.id]?.final);
-    go(nextTask ? `workspace/${nextTask.id}` : simulation?.id === "system-analyst" ? `report/${active.id}` : "progress");
+    if (projectType(simulation) === "group") { go(`group/${simulation.id}`); return; }
+    go(`detail/${encodeURIComponent(simulation?.id || "system-analyst")}`);
     return;
   }
   if (name === "welcome") {
@@ -260,6 +449,7 @@ function render(scroll = false) {
     return;
   }
   if (name === "restart") {
+    if (projectType(getSimulation(id)) === "group") { go(`group/${id}`); return; }
     if (!window.confirm("Mengulangi simulasi akan menghapus progress dan submission simulasi ini. Apakah kamu yakin?")) {
       go(`detail/${id}`);
       return;
@@ -289,13 +479,49 @@ function render(scroll = false) {
       view = ExplorePage(catalogFilters);
       break;
     case "detail":
-      view = DetailPage(id);
+      view = DetailPage(id, mentoringData);
+      if (!mentoringData && !mentoringLoading && !mentoringError && isSupabase) {
+        mentoringLoading = true;
+        authApi.getMentoringData().then(data => { mentoringData = data; if (route().split('/')[0] === 'detail') render(); })
+          .catch(error => { mentoringError = error.message; }).finally(() => { mentoringLoading = false; });
+      }
+      break;
+    case "group":
+      view = GroupPage(id, { artifacts: groupArtifacts });
+      if (!groupArtifacts && !groupArtifactsLoading && isSupabase) {
+        groupArtifactsLoading = true;
+        authApi.getSharedArtifacts(id).then(data => { groupArtifacts = data; if (route().split('/')[0] === 'group') render(); })
+          .catch(error => console.warn('Shared artifacts could not be loaded:', error.message))
+          .finally(() => { groupArtifactsLoading = false; });
+      }
+      break;
+    case 'mentoring':
+    case 'mentor':
+      view = mentoringError ? `<section class="container page-pad empty-state"><h1>Pendampingan belum dapat dibuka</h1><p>${esc(mentoringError)}</p></section>` : isSupabase ? MentoringPage(mentoringData, name === 'mentoring' ? id : null, name === 'mentor') : '<section class="container page-pad empty-state"><h1>Pendampingan belum tersedia</h1><p>Halaman mentor memerlukan koneksi Supabase dan penugasan oleh admin.</p></section>';
+      if (!mentoringData && !mentoringLoading && !mentoringError && isSupabase) {
+        mentoringLoading = true;
+        authApi.getMentoringData().then(data => { mentoringData = data; if (['mentoring','mentor'].includes(route().split('/')[0])) render(); })
+          .catch(error => { mentoringError = error.message; render(); }).finally(() => { mentoringLoading = false; });
+      }
+      break;
+    case 'chat':
+      view = mentoringError ? `<section class="container page-pad empty-state"><h1>Chat belum dapat dibuka</h1><p>${esc(mentoringError)}</p></section>` : isSupabase ? ChatPage(mentoringData, id || null, mentorAccess) : '<section class="container page-pad empty-state"><h1>Chat belum tersedia</h1><p>Chat mentor memerlukan koneksi Supabase.</p></section>';
+      if (!mentoringData && !mentoringLoading && !mentoringError && isSupabase) {
+        mentoringLoading = true;
+        authApi.getMentoringData().then(data => { mentoringData = data; if (route().split('/')[0] === 'chat') render(); })
+          .catch(error => { mentoringError = error.message; render(); }).finally(() => { mentoringLoading = false; });
+      }
       break;
     case "checkout":
       view = CheckoutPage(id);
       break;
     case "progress":
-      view = ProgressPage();
+      view = ProgressPage(mentoringData);
+      if (!mentoringData && !mentoringLoading && !mentoringError && isSupabase) {
+        mentoringLoading = true;
+        authApi.getMentoringData().then(data => { mentoringData = data; if (route().split('/')[0] === 'progress') render(); })
+          .catch(error => { mentoringError = error.message; }).finally(() => { mentoringLoading = false; });
+      }
       break;
     case "free":
       view = FreePage(id || "system-analyst");
@@ -310,10 +536,10 @@ function render(scroll = false) {
       view = ProfilePage();
       break;
     case "auth":
-      view = AuthPage("login");
+      view = AuthPage("login", isSupabase);
       break;
     case "register":
-      view = AuthPage("register");
+      view = AuthPage("register", isSupabase);
       break;
     case "report":
       view = ReportPage(id);
@@ -337,19 +563,26 @@ function render(scroll = false) {
         }).finally(() => { adminCatalogLoading = false; });
       }
       break;
-    case "admin-reviews":
-      view = AdminReviewsPage(adminReviews);
-      if (!adminReviews && !adminReviewsLoading) {
-        adminReviewsLoading = true;
-        authApi.getAdminSubmissionReviews().then((data) => {
-          adminReviews = data;
-          if (route().split("/")[0] === "admin-reviews") render();
+    case "mentor-reviews":
+      view = mentorReviewsError ? `<section class="container page-pad empty-state"><h1>Penilaian belum dapat dibuka</h1><p>${esc(mentorReviewsError)}</p></section>` : MentorReviewsPage(mentorReviews);
+      if (!mentorReviews && !mentorReviewsLoading && !mentorReviewsError) {
+        mentorReviewsLoading = true;
+        authApi.getMentorSubmissionReviews().then((data) => {
+          mentorReviews = data;
+          if (route().split("/")[0] === "mentor-reviews") render();
         }).catch((error) => {
-          console.error("Manual review queue failed:", error);
-          adminReviews = [];
-          if (route().split("/")[0] === "admin-reviews") render();
-          toast(error.message || "Daftar pengumpulan file gagal dimuat.");
-        }).finally(() => { adminReviewsLoading = false; });
+          mentorReviewsError = error.message;
+          if (route().split("/")[0] === "mentor-reviews") render();
+        }).finally(() => { mentorReviewsLoading = false; });
+      }
+      break;
+    case 'admin-mentors':
+      view = adminMentorsError ? `<section class="container page-pad empty-state"><h1>Data mentor belum dapat dibuka</h1><p>${esc(adminMentorsError)}</p></section>` : AdminMentorsPage(adminMentors, adminCatalog);
+      if (!adminMentors && !adminMentorsLoading && !adminMentorsError) {
+        adminMentorsLoading = true;
+        Promise.all([authApi.getMentorsAndAssignments(), adminCatalog ? Promise.resolve(adminCatalog) : authApi.getAdminCatalog()])
+          .then(([mentors, catalog]) => { adminMentors = mentors; adminCatalog = catalog; pendingMentorCount = (mentors.enrollments || []).filter(item => !item.mentor_user_id).length; if (route() === 'admin-mentors') render(); })
+          .catch(error => { adminMentorsError = error.message; render(); }).finally(() => { adminMentorsLoading = false; });
       }
       break;
     case "about":
@@ -378,7 +611,7 @@ window.addEventListener("hashchange", () => {
   const [currentPage] = currentHashRoute.split("/");
   if (currentPage === "workspace" && nextRoute !== currentHashRoute) {
     const clock = document.getElementById("task-countdown");
-    if (clock) {
+    if (clock && !submittedTask(api.getActive(getProjectTask(clock.dataset.task)?.simulationId || 'system-analyst')?.tasks?.[clock.dataset.task])) {
       const shouldLeave = window.confirm("Yakin ingin keluar dari tugas ini? Timer akan dijeda dan dilanjutkan lagi saat kamu membuka tugas ini kembali.");
       if (!shouldLeave) {
         location.hash = `#/${currentHashRoute}`;
@@ -386,6 +619,10 @@ window.addEventListener("hashchange", () => {
       }
       api.pauseTaskTimer(clock.dataset.attempt, clock.dataset.task);
     }
+  }
+  if (!nextRoute.startsWith('group/')) {
+    groupArtifacts = null;
+    groupArtifactsLoading = false;
   }
   currentHashRoute = nextRoute;
   render(true);
@@ -427,7 +664,7 @@ document.addEventListener("input", (e) => {
     try {
       api.saveDraft(taskId, answers);
       const liveElem = document.getElementById("live-artifact");
-      if (liveElem) liveElem.innerHTML = artifact(config, answers);
+      if (liveElem) liveElem.innerHTML = getProjectTask(taskId) ? genericArtifact(config, answers) : artifact(config, answers);
       const status = document.getElementById("autosave");
       if (status) status.innerHTML = `Draf disimpan`;
     } catch (err) {
@@ -491,6 +728,14 @@ document.addEventListener("change", (e) => {
     catalogFilters.category = e.target.value;
     renderCatalogList(catalogFilters);
   }
+  if (e.target.name === 'projectType' && e.target.closest('#admin-simulation-form')) {
+    const form = e.target.form;
+    form.querySelector('[data-admin-group-config]').hidden = e.target.value !== 'group';
+    renderAdminTask(form, Number(form.dataset.currentTask || 0));
+  }
+  if (e.target.matches('#admin-task-editor [data-task-field="roleId"]')) syncAdminTasks(e.target.form);
+  if (e.target.id === "catalog-company") { catalogFilters.company = e.target.value; renderCatalogList(catalogFilters); }
+  if (e.target.id === "catalog-project-type") { catalogFilters.projectType = e.target.value; renderCatalogList(catalogFilters); }
   if (e.target.matches('input[type="checkbox"][data-max-selections]') && e.target.checked) {
     const maximum = Number(e.target.dataset.maxSelections);
     const group = e.target.closest("fieldset");
@@ -503,17 +748,60 @@ document.addEventListener("change", (e) => {
 
 // Submit Form Handler
 document.addEventListener("submit", async (e) => {
+  if (['admin-mentor-form','admin-mentor-assignment-form','admin-frontend-assignment-form','mentoring-request-form'].includes(e.target.id) || e.target.matches('.mentoring-reply-form')) {
+    e.preventDefault();
+    const form = e.target, values = new FormData(form);
+    try {
+      if (form.id === 'admin-mentor-form') {
+        await authApi.provisionMentor(Object.fromEntries(values));
+        adminMentors = await authApi.getMentorsAndAssignments();
+      } else if (form.id === 'admin-mentor-assignment-form') {
+        await authApi.assignMentor(values.get('mentorId'), values.get('simulationId'), values.get('groupId') || null);
+        adminMentors = await authApi.getMentorsAndAssignments();
+      } else if (form.id === 'admin-frontend-assignment-form') {
+        await authApi.assignMentorToParticipant(values.get('participantUserId'), values.get('simulationId'), values.get('mentorId'));
+        adminMentors = await authApi.getMentorsAndAssignments();
+      } else if (form.id === 'mentoring-request-form') {
+        const requestId = await authApi.openMentoringRequest(values.get('assignmentId'), values.get('title'), values.get('body'));
+        mentoringData = await authApi.getMentoringData();
+        if (requestId && route().split('/')[0] === 'chat') navigate(`chat/${encodeURIComponent(requestId)}`);
+      } else {
+        await authApi.replyMentoringRequest(form.dataset.request, values.get('body'), values.get('close') === 'on');
+        mentoringData = await authApi.getMentoringData();
+      }
+      if (form.id === 'admin-frontend-assignment-form') pendingMentorCount = (adminMentors.enrollments || []).filter(item => !item.mentor_user_id).length;
+      render(false); toast('Perubahan pendampingan tersimpan.');
+    } catch (error) { toast(error.message); }
+    return;
+  }
+  if (["group-create-form", "group-join-form"].includes(e.target.id)) {
+    e.preventDefault();
+    const form = e.target, values = new FormData(form);
+    try {
+      if (form.id === "group-create-form") await api.createGroup(form.dataset.simulation, values.get("name"), values.get("roleId"));
+      else await api.joinGroup(form.dataset.simulation, values.get("inviteCode"), values.get("roleId"));
+      await api.flushState(); render(false); toast("Kelompok berhasil diperbarui.");
+    } catch (error) { toast(error.message); }
+    return;
+  }
   if (e.target.id === "checkout-form") {
     e.preventDefault();
     try {
       const form = e.target;
+      if (!api.state().user) {
+        setPending(`checkout/${form.dataset.simulation}`);
+        navigate("auth");
+        toast("Masuk terlebih dahulu untuk mengaktifkan simulasi.");
+        return;
+      }
       const simulation = getSimulation(form.dataset.simulation);
       const firstTask = getSimulationTasks(simulation)[0];
       if (!firstTask) throw new Error("Soal simulasi belum tersedia. Admin perlu memeriksa dan menyimpan task terlebih dahulu.");
       api.checkout(form.dataset.simulation, String(new FormData(form).get("method")));
-      api.startAttempt(simulation.id);
+      if (projectType(simulation) === "group") { await api.flushState(); location.hash = `#/group/${simulation.id}`; return; }
       await api.flushState();
-      location.hash = `#/workspace/${encodeURIComponent(firstTask.id)}`;
+      location.hash = `#/progress`;
+      toast('Akses simulasi aktif. Pelajari pengenalan sambil menunggu penempatan mentor.');
     } catch (error) {
       toast(error.message || "Akses simulasi gagal diaktifkan.");
     }
@@ -539,8 +827,14 @@ document.addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = e.target;
     const values = new FormData(form);
+    authFlowInProgress = true;
     try {
-      if (!isSupabase) throw new Error("Autentikasi belum terhubung. Atur konfigurasi Supabase lalu mulai ulang server aplikasi.");
+      if (!isSupabase) {
+        if (form.id === 'register-form') api.registerDemo(String(values.get('name') || ''), String(values.get('email') || ''));
+        else api.signInDemo(String(values.get('email') || ''));
+        navigate(takePending());
+        return;
+      }
       if (form.id === "register-form") {
         const name = String(values.get("name") || "");
         const email = String(values.get("email") || "");
@@ -551,16 +845,28 @@ document.addEventListener("submit", async (e) => {
           return;
         }
         await api.connectUser(user);
-        adminAccess = await authApi.isCurrentUserAdmin();
       } else {
         const email = String(values.get("email") || "");
         const { user } = await authApi.signIn({ email, password: String(values.get("password") || "") });
         await api.connectUser(user);
-        adminAccess = await authApi.isCurrentUserAdmin();
       }
-      location.hash = "#/" + takePending();
+      const destination = takePending();
+      navigate(destination);
+      // Role checks are navigation metadata, not prerequisites for opening
+      // the participant dashboard. Resolve them after the first render.
+      Promise.all([
+        authApi.isCurrentUserAdmin().catch(() => false),
+        authApi.isCurrentUserMentor().catch(() => false),
+      ]).then(([isAdmin, isMentor]) => {
+        adminAccess = isAdmin;
+        mentorAccess = isMentor;
+        refreshMentorQueue().catch(() => {});
+        render(false);
+      });
     } catch (error) {
       toast(authErrorMessage(error));
+    } finally {
+      authFlowInProgress = false;
     }
     return;
   }
@@ -597,6 +903,8 @@ document.addEventListener("submit", async (e) => {
       const id = form.dataset.task;
       const cfg = resolveTaskConfig(id);
       const answers = readForm(form, cfg);
+      const projectIssues = frontendProjectIssues(id, answers);
+      if (projectIssues.length) throw new Error(projectIssues[0]);
 
       const fileFields = (cfg.fields || []).filter((field) => field.type === "file");
       if (fileFields.length) {
@@ -620,10 +928,10 @@ document.addEventListener("submit", async (e) => {
 
       await api.flushState();
       const attempt = api.getActive(cfg.simulationId || "system-analyst");
-      const taskList = getSimulationTasks(getSimulation(attempt?.simulationId || cfg.simulationId || "system-analyst"));
+      const taskList = getSimulationTasks(getSimulation(attempt?.simulationId || cfg.simulationId || "system-analyst"), attempt?.roleId);
       if (attempt && completion(taskList, attempt)) {
         location.hash = `#/report/${encodeURIComponent(attempt.id)}`;
-        toast(certificateEligible(taskList, attempt)
+        toast(certificateEligible(taskList, attempt, { scoreThreshold: certificateScoreThreshold(getSimulation(attempt?.simulationId || cfg.simulationId)) })
           ? "Simulasi selesai! Portofolio dan sertifikatmu sudah tersedia."
           : "Simulasi selesai! Portofolio dan laporanmu sudah tersedia.");
       } else {
@@ -643,9 +951,76 @@ document.addEventListener("click", async (e) => {
   const action = t.dataset.act;
 
   switch (action) {
+    case "group-tab": {
+      const tab = t.dataset.tab;
+      document.querySelectorAll('[data-group-panel]').forEach(panel => { panel.hidden = panel.dataset.groupPanel !== tab; });
+      document.querySelectorAll('[data-act="group-tab"]').forEach(button => { const active = button.dataset.tab === tab; button.classList.toggle('is-active', active); button.setAttribute('aria-selected', String(active)); });
+      break;
+    }
+    case "copy-group-code":
+      try { await navigator.clipboard.writeText(t.dataset.code || ''); toast('Kode undangan disalin.'); } catch { toast(`Kode undangan: ${t.dataset.code || '-'}`); }
+      break;
+    case "share-group-artifact":
+      try {
+        const artifacts = await api.shareArtifact(t.dataset.simulation, t.dataset.task);
+        groupArtifacts = Array.isArray(artifacts) ? artifacts : await api.getSharedArtifacts(t.dataset.simulation);
+        render(false); toast('Artefak dibagikan ke tim.');
+      } catch (error) { toast(error.message || 'Artefak belum dapat dibagikan.'); }
+      break;
+    case "unshare-group-artifact":
+      try {
+        groupArtifacts = await api.unshareArtifact(t.dataset.simulation, t.dataset.artifact);
+        render(false); toast('Artefak tidak lagi dibagikan.');
+      } catch (error) { toast(error.message || 'Artefak belum dapat dibatalkan.'); }
+      break;
+    case 'refresh-mentoring':
+      try { mentoringData = await authApi.getMentoringData(); render(false); toast('Percakapan diperbarui.'); }
+      catch (error) { toast(error.message || 'Percakapan belum dapat dimuat.'); }
+      break;
+    case "preview-frontend": {
+      const panel = t.closest('.frontend-preview');
+      const frame = panel?.querySelector('iframe');
+      const form = t.closest('#live-artifact') ? document.getElementById('task-work-form') : null;
+      const answers = form ? readForm(form, resolveTaskConfig(form.dataset.task)) : JSON.parse(t.dataset.previewAnswers || '{}');
+      if (frame) frame.srcdoc = frontendPreviewDocument(answers);
+      break;
+    }
+    case 'download-frontend': {
+      const form = t.closest('#live-artifact') ? document.getElementById('task-work-form') : null;
+      const answers = form ? readForm(form, resolveTaskConfig(form.dataset.task)) : JSON.parse(t.dataset.previewAnswers || '{}');
+      downloadText('RuangKita-prototipe.html', frontendPreviewDocument(answers, { sandboxed: false }), 'text/html;charset=utf-8');
+      break;
+    }
+    case 'download-submission-file':
+      { const tab = window.open('about:blank', '_blank');
+        try { const url = await authApi.getSubmissionFileUrl(t.dataset.path); if (tab) { tab.opener = null; tab.location.href = url; } else location.href = url; }
+        catch (error) { tab?.close(); toast(error.message); }
+      }
+      break;
+    case "start-group":
+      try { await api.startGroup(t.dataset.simulation); await api.flushState(); render(false); toast("Proyek kelompok dimulai."); } catch (error) { toast(error.message); }
+      break;
+    case "leave-group":
+      try { await api.leaveGroup(t.dataset.simulation); await api.flushState(); render(false); toast("Kamu keluar dari kelompok."); } catch (error) { toast(error.message); }
+      break;
+    case "daily-choice": {
+      const feedback = document.getElementById("daily-feedback");
+      if (!feedback) break;
+      const correct = Number(t.dataset.choice) === Number(t.dataset.answer);
+      feedback.hidden = false;
+      feedback.textContent = `${correct ? "Pilihan yang kuat." : "Coba pikirkan dampaknya."} ${t.dataset.why}`;
+      t.closest(".daily-challenge-options")?.querySelectorAll(".daily-choice").forEach((button) => {
+        button.disabled = true;
+        if (Number(button.dataset.choice) === Number(button.dataset.answer)) button.classList.add("is-answer");
+        else if (button === t && !correct) button.classList.add("is-missed");
+      });
+      break;
+    }
     case "reset-filter":
       catalogFilters.search = "";
       catalogFilters.category = "all";
+      catalogFilters.company = "all";
+      catalogFilters.projectType = "all";
       render(false);
       break;
     case "logout":
@@ -657,6 +1032,12 @@ document.addEventListener("click", async (e) => {
       }
       await api.disconnectUser();
       adminAccess = false;
+      mentorAccess = false;
+      pendingMentorCount = 0;
+      mentoringData = null;
+      mentoringError = '';
+      adminMentors = null;
+      adminMentorsError = '';
       adminCatalog = null;
       go("dashboard");
       break;
@@ -726,10 +1107,25 @@ document.addEventListener("click", async (e) => {
       } catch (error) { toast(error.message || "Simulasi gagal disimpan."); }
       break;
     }
+    case "admin-delete-simulation": {
+      const simulationId = t.dataset.simulationId;
+      const simulationTitle = t.dataset.simulationTitle || "simulasi ini";
+      if (!simulationId || !window.confirm(`Hapus “${simulationTitle}” dari katalog? Simulasi akan diarsipkan agar riwayat pekerjaan peserta tetap tersimpan.`)) break;
+      try {
+        await authApi.archiveAdminSimulation(simulationId);
+        adminCatalog = await authApi.getAdminCatalog();
+        render();
+        toast("Simulasi dihapus dari katalog dan diarsipkan.");
+      } catch (error) {
+        toast(error.message || "Simulasi gagal dihapus.");
+      }
+      break;
+    }
     case "admin-new-simulation": {
       const form = document.getElementById("admin-simulation-form");
       if (!form) break;
       form.reset();
+      form.querySelector('[data-admin-group-config]').hidden = true;
       form.querySelectorAll("[data-price-preview]").forEach((preview) => {
         const value = Number(form.elements[preview.dataset.pricePreview].value) || 0;
         preview.textContent = value ? `Rp${new Intl.NumberFormat("id-ID").format(value)}` : "Gratis";
@@ -741,7 +1137,7 @@ document.addEventListener("click", async (e) => {
       form.elements.tasks.value = JSON.stringify(tasks);
       form.dataset.currentTask = "0";
       document.querySelectorAll('[data-act="admin-task-count-choice"]').forEach((button) => button.classList.remove("is-selected"));
-      renderAdminTask(form, 0);
+      renderAdminTask(form, 0, tasks);
       showAdminStage(form, "info");
       document.getElementById("admin-editor").hidden = false;
       document.getElementById("admin-editor-title").textContent = "Buat soal baru";
@@ -760,10 +1156,15 @@ document.addEventListener("click", async (e) => {
         form.elements.id.readOnly = true;
         const definition = payload.simulation.definition || {};
         const company = (adminCatalog?.companies || []).find((item) => item.id === payload.simulation.company_id);
-        for (const [key, value] of Object.entries({ category: definition.category, level: definition.level, duration: definition.duration, teaser: definition.teaser, icon: definition.icon, summary: definition.summary, description: definition.description, about: definition.about, caseName: definition.caseName, caseProblem: definition.caseProblem, deliverable: definition.deliverable, status: payload.simulation.status, skills: (definition.skills || []).join(", "), tools: (definition.tools || []).join("\n"), company_initials: company?.definition?.initials, company_color: company?.definition?.color, company_desc: company?.definition?.desc })) {
+        for (const [key, value] of Object.entries({ category: definition.category, level: definition.level, duration: definition.duration, teaser: definition.teaser, icon: definition.icon, summary: definition.summary, description: definition.description, about: definition.about, caseName: definition.caseName, caseProblem: definition.caseProblem, deliverable: definition.deliverable, status: payload.simulation.status, skills: (definition.skills || []).join(", "), tools: (definition.tools || []).join("\n"), sharedArtifacts: (definition.sharedArtifacts || []).join("\n"), content_source: definition.contentSource || 'simagang_original', verification_status: definition.verificationStatus || 'demo', certificateScoreThreshold: definition.certificateScoreThreshold ?? 70, company_initials: company?.definition?.initials, company_color: company?.definition?.color, company_desc: company?.definition?.desc })) {
           if (form.elements[key]) form.elements[key].value = value || "";
         }
-        form.elements.freeTrialEnabled.checked = Boolean(definition.freeTrialEnabled);
+        form.elements.projectType.value = definition.projectType || 'individual';
+        form.elements.roles_config.value = (definition.roles || []).map(role => [role.id, role.name, role.capacity, role.description, (role.skills || []).join(', ')].join(' | ')).join('\n');
+        form.elements.maxMembers.value = definition.maxMembers || 3;
+        form.elements.mentoringEnabled.checked = Boolean(definition.mentoringEnabled);
+        form.elements.mentorSource.value = definition.mentorSource || 'simagang';
+        form.querySelector('[data-admin-group-config]').hidden = form.elements.projectType.value !== 'group';
         form.elements.task_count.value = String(payload.tasks.length);
         const selectedPricingTier = definition.selected_pricing_tier || (Number(payload.simulation.price_idr) === 29000 ? "advanced" : "standard");
         const pricingRadio = form.querySelector(`input[name="pricing_tier"][value="${selectedPricingTier}"]`);
@@ -771,7 +1172,7 @@ document.addEventListener("click", async (e) => {
         form.elements.tasks.value = JSON.stringify(payload.tasks);
         form.dataset.currentTask = "0";
         document.querySelectorAll('[data-act="admin-task-count-choice"]').forEach((button) => button.classList.toggle("is-selected", Number(button.dataset.count) === payload.tasks.length));
-        renderAdminTask(form, 0);
+        renderAdminTask(form, 0, payload.tasks);
         showAdminStage(form, "info");
         document.getElementById("admin-editor").hidden = false;
         document.getElementById("admin-editor-title").textContent = `Edit ${payload.simulation.role_name}`;
@@ -908,7 +1309,10 @@ document.addEventListener("click", async (e) => {
       if (!form || !preview) break;
       const values = new FormData(form);
       preview.hidden = false;
-      preview.innerHTML = `<strong>${String(values.get("role_name") || "Posisi").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;", "'":"&#39;"}[c]))}</strong><p>${String(values.get("summary") || "Ringkasan simulasi akan tampil di sini.").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;", "'":"&#39;"}[c]))}</p><small>Preview ringkasan statis — renderer mahasiswa belum mendukung preview interaktif Admin.</small>`;
+      const tasks = syncAdminTasks(form);
+      const roles = String(values.get('roles_config') || '').split('\n').map(line => line.trim()).filter(Boolean).map(line => { const [id, name] = line.split('|').map(value => value.trim()); return { id, name }; });
+      const group = values.get('projectType') === 'group';
+      preview.innerHTML = `<strong>${esc(String(values.get('title') || 'Proyek'))}</strong><p>${esc(String(values.get('summary') || 'Ringkasan proyek'))}</p><p>${group ? 'Proyek kelompok · Pilih satu peran. Setiap peserta dinilai dari tugas perannya sendiri.' : 'Proyek individu'}</p>${group ? `${roles.map(role => `<div class="group-role-line"><b>${esc(role.name)}</b><ol>${tasks.filter(task => task.definition.roleId === role.id || task.definition.shared === true).map(task => `<li>${esc(task.title)}${task.definition.shared ? ' · bersama' : ''}</li>`).join('') || '<li>Belum ada tugas untuk peran ini</li>'}</ol></div>`).join('')}` : `<ol>${tasks.map(task => `<li>${esc(task.title)}</li>`).join('')}</ol>`}`;
       break;
     }
     case "admin-reset-form":
@@ -918,16 +1322,16 @@ document.addEventListener("click", async (e) => {
 });
 
 document.addEventListener("submit", async (e) => {
-  if (e.target.matches(".admin-review-form")) {
+  if (e.target.matches(".mentor-review-form")) {
     e.preventDefault();
     const form = e.target;
     if (!form.reportValidity()) return;
     try {
       const values = new FormData(form);
-      await authApi.saveManualReview(form.dataset.submissionId, values.get("score"), values.get("feedback"));
-      adminReviews = await authApi.getAdminSubmissionReviews();
-      render();
-      toast("Penilaian manual berhasil disimpan.");
+      await authApi.saveMentorReview(form.dataset.submissionId, values.get("score"), values.get("feedback"));
+      mentorReviews = await authApi.getMentorSubmissionReviews();
+      render(false);
+      toast("Penilaian mentor berhasil disimpan.");
     } catch (error) {
       toast(error.message || "Penilaian gagal disimpan.");
     }
@@ -963,18 +1367,35 @@ document.addEventListener("submit", async (e) => {
 async function bootApp() {
   if (isSupabase) {
     try {
-      const catalog = await authApi.getCatalog();
+      const catalog = await withTimeout(
+        authApi.getCatalog(),
+        8000,
+        "Katalog Supabase terlalu lama merespons.",
+      );
       if (!hydrateCatalog(catalog.companies, catalog.simulations, catalog.tasks)) {
         throw new Error("Katalog Supabase belum berisi simulasi. Jalankan seed katalog terlebih dahulu.");
       }
-      const session = await authApi.getSession();
+      const session = await withTimeout(
+        authApi.getSession(),
+        8000,
+        "Sesi Supabase terlalu lama dipulihkan.",
+      );
       if (session?.user?.email) {
         await api.connectUser(session.user);
-        try { adminAccess = await authApi.isCurrentUserAdmin(); }
-        catch (error) { adminAccess = false; console.warn("Admin role lookup failed:", error.message); }
-      } else await api.disconnectUser();
+        Promise.all([
+          authApi.isCurrentUserAdmin().catch((error) => { console.warn("Admin role lookup failed:", error.message); return false; }),
+          authApi.isCurrentUserMentor().catch((error) => { console.warn("Mentor role lookup failed:", error.message); return false; }),
+        ]).then(([isAdmin, isMentor]) => {
+          adminAccess = isAdmin;
+          mentorAccess = isMentor;
+          refreshMentorQueue().catch(() => {});
+          render(false);
+        });
+      } else if (!authFlowInProgress && !api.state().user) {
+        await api.disconnectUser();
+      }
     } catch (error) {
-      await api.disconnectUser();
+      if (!authFlowInProgress && !api.state().user) await api.disconnectUser();
       console.error("Supabase bootstrap failed:", error.message);
       toast(`Data Supabase belum termuat: ${error.message}`);
     }
@@ -988,6 +1409,10 @@ bootApp();
 window.addEventListener("supabase-sync-error", (event) => {
   console.error("Supabase state sync failed:", event.detail?.message || event.detail);
   toast("Perubahan belum tersimpan ke Supabase. Periksa koneksi lalu coba lagi.");
+});
+
+window.addEventListener("user-state-hydrated", () => {
+  if (api.state().user) render(false);
 });
 
 window.setInterval(() => {

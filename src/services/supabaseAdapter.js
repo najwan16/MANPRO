@@ -5,6 +5,197 @@ let stateSaveTimer = null;
 let stateSavePromise = Promise.resolve();
 
 export const supabaseAdapter = {
+  async getMyProjectGroups() {
+    const { data, error } = await requireSupabase().rpc('my_project_groups');
+    if (['PGRST202','42883'].includes(error?.code)) return [];
+    if (error) throw error;
+    return data || [];
+  },
+  async changeProjectGroup(action, simulationId, roleId = null, groupName = null, inviteCode = null) {
+    const { data, error } = await requireSupabase().rpc('project_group_change', {
+      p_action: action, p_simulation_id: simulationId, p_role_id: roleId,
+      p_group_name: groupName, p_invite_code: inviteCode,
+    });
+    if (error) throw error;
+    return data;
+  },
+  async getSharedArtifacts(simulationId) {
+    const { data, error } = await requireSupabase().from('group_shared_artifacts')
+      .select('id,group_id,source_submission_id,owner_user_id,owner_role_id,title,artifact_type,storage_path,visibility,shared_at,project_groups!inner(simulation_id)')
+      .order('shared_at', { ascending: true });
+    if (['42P01', 'PGRST202'].includes(error?.code)) return [];
+    if (error) throw error;
+    return (data || []).map(item => ({ ...item, simulation_id: item.project_groups?.simulation_id })).filter(item => !simulationId || item.simulation_id === simulationId);
+  },
+  async shareArtifact(submissionId, title, artifactType = 'submission', storagePath = null) {
+    const { data, error } = await requireSupabase().rpc('share_group_artifact', {
+      p_submission_id: submissionId, p_title: String(title || '').trim(),
+      p_artifact_type: artifactType, p_storage_path: storagePath,
+    });
+    if (error) throw error;
+    return data;
+  },
+  async getSubmissionId(attemptId, taskId) {
+    const { data, error } = await requireSupabase().from('simulation_submissions')
+      .select('id').eq('attempt_id', attemptId).eq('task_id', taskId).maybeSingle();
+    if (error) throw error;
+    return data?.id || null;
+  },
+  async unshareArtifact(artifactId) {
+    const { error } = await requireSupabase().rpc('unshare_group_artifact', { p_artifact_id: artifactId });
+    if (error) throw error;
+  },
+  async isCurrentUserMentor() {
+    if (!authenticatedUserId) return false;
+    const { data, error } = await requireSupabase().from('mentor_profiles').select('user_id').eq('user_id', authenticatedUserId).maybeSingle();
+    if (error) throw error;
+    return Boolean(data);
+  },
+  async getMentorsAndAssignments() {
+    const client = requireSupabase();
+    const [mentors, assignments] = await Promise.all([
+      client.from('mentor_profiles').select('user_id,name,source,company_id,expertise,bio').order('name'),
+      client.from('mentor_assignments').select('id,mentor_user_id,simulation_id,group_id').order('created_at', { ascending: false }),
+    ]);
+    if (mentors.error) throw mentors.error;
+    if (assignments.error) throw assignments.error;
+    let enrollments = await client.rpc('admin_list_active_enrollments');
+    if (enrollments.error?.code === 'PGRST202' || enrollments.error?.code === '42883') {
+      enrollments = await client.rpc('admin_list_frontend_enrollments');
+    }
+    if (enrollments.error && !['PGRST202', '42883'].includes(enrollments.error.code)) throw enrollments.error;
+    return { mentors: mentors.data || [], assignments: assignments.data || [], enrollments: enrollments.data || [] };
+  },
+  async assignMentorToParticipant(participantUserId, simulationId, mentorUserId) {
+    let { error } = await requireSupabase().rpc('admin_assign_participant_mentor', {
+      p_participant_user_id: participantUserId,
+      p_simulation_id: simulationId,
+      p_mentor_user_id: mentorUserId,
+    });
+    if (error?.code === 'PGRST202' || error?.code === '42883') {
+      ({ error } = await requireSupabase().rpc('admin_assign_frontend_mentor', {
+        p_participant_user_id: participantUserId,
+        p_mentor_user_id: mentorUserId,
+      }));
+    }
+    if (error) throw error;
+  },
+  async assignFrontendMentor(participantUserId, mentorUserId) {
+    const { error } = await requireSupabase().rpc('admin_assign_frontend_mentor', {
+      p_participant_user_id: participantUserId, p_mentor_user_id: mentorUserId,
+    });
+    if (error) throw error;
+  },
+  async provisionMentor(values) {
+    const { data, error } = await requireSupabase().rpc('admin_provision_mentor', {
+      p_email: values.email, p_name: values.name, p_source: values.source,
+      p_company_id: values.companyId || null, p_expertise: values.expertise || '', p_bio: values.bio || '',
+    });
+    if (error) throw error;
+    return data;
+  },
+  async assignMentor(mentorUserId, simulationId, groupId = null) {
+    const { data, error } = await requireSupabase().rpc('admin_assign_mentor', {
+      p_mentor_user_id: mentorUserId, p_simulation_id: simulationId, p_group_id: groupId,
+    });
+    if (error) throw error;
+    return data;
+  },
+  async getMentoringData() {
+    const client = requireSupabase();
+    const [assignments, requests, messages, mentors, progress] = await Promise.all([
+      client.from('mentor_assignments').select('id,mentor_user_id,simulation_id,group_id,participant_user_id'),
+      client.from('mentoring_requests').select('id,assignment_id,author_user_id,title,status,created_at,updated_at').order('created_at', { ascending: false }),
+      client.from('mentoring_messages').select('id,request_id,author_user_id,body,created_at').order('created_at'),
+      client.from('mentor_profiles').select('user_id,name,source,company_id,expertise,bio'),
+      this.getMentorProgress(),
+    ]);
+    if (assignments.error?.code === '42703') {
+      const fallback = await client.from('mentor_assignments').select('id,mentor_user_id,simulation_id,group_id');
+      assignments.data = fallback.data;
+      assignments.error = fallback.error;
+    }
+    for (const result of [assignments, requests, messages, mentors]) if (result.error) throw result.error;
+    return { assignments: assignments.data || [], requests: requests.data || [], messages: messages.data || [], mentors: mentors.data || [], progress: progress || [], currentUserId: authenticatedUserId };
+  },
+  async getMentorProgress() {
+    const { data, error } = await requireSupabase().rpc('mentor_list_participant_progress');
+    if (['42501', '42883', 'PGRST202'].includes(error?.code)) return [];
+    if (error) throw error;
+    return data || [];
+  },
+  async getMentorSubmissionReviews() {
+    const { data, error } = await requireSupabase().rpc('mentor_list_submission_reviews');
+    if (error) throw error;
+    return Promise.all((data || []).map(async (review) => {
+      const files = [];
+      for (const answer of Object.values(review.answers || {})) {
+        if (!answer?.storagePath) continue;
+        const result = await requireSupabase().storage.from('simulation-submissions').createSignedUrl(answer.storagePath, 3600);
+        files.push({ name: answer.name || 'Lampiran', url: result.data?.signedUrl || null });
+      }
+      return { ...review, files };
+    }));
+  },
+  async saveMentorReview(submissionId, score, feedback) {
+    const { error } = await requireSupabase().rpc('mentor_review_submission', {
+      p_submission_id: submissionId, p_score: Number(score), p_feedback: String(feedback || ''),
+    });
+    if (error) throw error;
+  },
+  async openMentoringRequest(assignmentId, title, body) {
+    const { data, error } = await requireSupabase().rpc('open_mentoring_request', { p_assignment_id: assignmentId, p_title: title, p_body: body });
+    if (error) throw error;
+    return data;
+  },
+  async replyMentoringRequest(requestId, body, close = false) {
+    const { error } = await requireSupabase().rpc('reply_mentoring_request', { p_request_id: requestId, p_body: body, p_close: close });
+    if (error) throw error;
+  },
+  subscribeToMentoring(onChange) {
+    if (!authenticatedUserId) return null;
+    const channel = requireSupabase()
+      .channel(`mentoring-${authenticatedUserId}`)
+      .on('postgres_changes', {
+        event: '*', schema: 'public', table: 'mentoring_messages',
+      }, payload => onChange({ table: 'mentoring_messages', payload }))
+      .on('postgres_changes', {
+        event: '*', schema: 'public', table: 'mentoring_requests',
+      }, payload => onChange({ table: 'mentoring_requests', payload }))
+      .subscribe(status => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.warn(`Mentoring realtime ${status.toLowerCase()}.`);
+        }
+      });
+    return channel;
+  },
+  removeMentoringSubscription(channel) {
+    if (channel) return requireSupabase().removeChannel(channel);
+    return Promise.resolve();
+  },
+  subscribeToAppData(onChange) {
+    if (!authenticatedUserId) return null;
+    const tables = [
+      'simulation_entitlements', 'simulation_attempts', 'simulation_submissions',
+      'user_app_state', 'project_groups', 'mentor_assignments',
+      'simulation_companies', 'simulations', 'simulation_tasks',
+    ];
+    let channel = requireSupabase().channel(`app-data-${authenticatedUserId}`);
+    for (const table of tables) {
+      channel = channel.on('postgres_changes', {
+        event: '*', schema: 'public', table,
+      }, payload => onChange({ table, payload }));
+    }
+    return channel.subscribe(status => {
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        console.warn(`App realtime ${status.toLowerCase()}.`);
+      }
+    });
+  },
+  removeAppDataSubscription(channel) {
+    if (channel) return requireSupabase().removeChannel(channel);
+    return Promise.resolve();
+  },
   setAuthenticatedUserId(id) {
     if (authenticatedUserId !== id) clearTimeout(stateSaveTimer);
     authenticatedUserId = id || null;
@@ -25,12 +216,16 @@ export const supabaseAdapter = {
   },
   async getPersistedEntitlements() {
     if (!authenticatedUserId) return [];
-    const { data, error } = await requireSupabase().from("simulation_entitlements")
-      .select("simulation_id,status").eq("status", "active");
+    let { data, error } = await requireSupabase().from("simulation_entitlements")
+      .select("simulation_id,status,project_mode,selected_role_id,group_id").eq("status", "active");
+    if (error?.code === '42703') ({ data, error } = await requireSupabase().from('simulation_entitlements').select('simulation_id,status').eq('status','active'));
     if (error) throw error;
     return (data || []).map((entitlement) => ({
       simulationId: entitlement.simulation_id,
       status: entitlement.status,
+      projectMode: entitlement.project_mode,
+      selectedRoleId: entitlement.selected_role_id,
+      groupId: entitlement.group_id,
     }));
   },
   async saveUserState(state, userId = authenticatedUserId) {
@@ -93,35 +288,18 @@ export const supabaseAdapter = {
     if (error) throw error;
     return { name: file.name, size: file.size, type: file.type, storagePath: path };
   },
+  async getSubmissionFileUrl(storagePath) {
+    if (!authenticatedUserId || !String(storagePath || '').trim()) throw Error('File tidak tersedia untuk akun ini.');
+    const { data, error } = await requireSupabase().storage.from('simulation-submissions').createSignedUrl(storagePath, 60);
+    if (error) throw error;
+    return data.signedUrl;
+  },
   async getManualReviews() {
     const { data, error } = await requireSupabase().from("simulation_submissions")
       .select("attempt_id,task_id,review_status,manual_score,manual_feedback,reviewed_at")
       .in("review_status", ["pending", "reviewed"]);
     if (error) throw error;
     return data || [];
-  },
-  async getAdminSubmissionReviews() {
-    const client = requireSupabase();
-    const { data, error } = await client.rpc("admin_list_submission_reviews");
-    if (error) throw error;
-    return Promise.all((data || []).map(async (review) => {
-      const files = [];
-      for (const [fieldId, answer] of Object.entries(review.answers || {})) {
-        if (!answer?.storagePath) continue;
-        const { data: signed, error: signError } = await client.storage
-          .from("simulation-submissions").createSignedUrl(answer.storagePath, 600);
-        files.push({ fieldId, name: answer.name || fieldId, url: signError ? "" : signed?.signedUrl || "" });
-      }
-      return { ...review, files };
-    }));
-  },
-  async saveManualReview(submissionId, score, feedback) {
-    const { error } = await requireSupabase().rpc("admin_review_submission", {
-      p_submission_id: submissionId,
-      p_score: Number(score),
-      p_feedback: String(feedback || "").trim(),
-    });
-    if (error) throw error;
   },
   async saveAdminCompany(company) {
     const { error } = await requireSupabase().from("simulation_companies").upsert({
@@ -134,6 +312,12 @@ export const supabaseAdapter = {
       p_simulation: simulation,
       p_tasks: tasks,
     });
+    if (error) throw error;
+  },
+  async archiveAdminSimulation(simulationId) {
+    const { error } = await requireSupabase().from("simulations")
+      .update({ status: "archived", updated_at: new Date().toISOString() })
+      .eq("id", simulationId);
     if (error) throw error;
   },
   async getSession() {

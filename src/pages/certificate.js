@@ -1,7 +1,7 @@
 import { api } from "../services/index.js";
 import { ico, A } from "../components/ui.js";
 import { esc, dated } from "../utils/helpers.js";
-import { weightedScore, certificateEligible, submittedTask } from "../assessment/rubricEngine.js";
+import { weightedScore, certificateEligible, submittedTask, certificateScoreThreshold } from "../assessment/rubricEngine.js";
 import { getSimulation, getSimulationTasks } from "../data/catalog.js";
 import { downloadText } from "../utils/storage.js";
 
@@ -10,13 +10,13 @@ function getReport(attemptId) {
   if (!a) return null;
   const simulation = getSimulation(a.simulationId || "system-analyst");
   if (!simulation) return null;
-  const tasks = getSimulationTasks(simulation);
+  const tasks = getSimulationTasks(simulation, a.roleId);
   return {
     a,
     simulation,
     tasks,
     score: weightedScore(tasks, a),
-    eligible: certificateEligible(tasks, a),
+    eligible: certificateEligible(tasks, a, { scoreThreshold: certificateScoreThreshold(simulation) }),
   };
 }
 
@@ -44,12 +44,12 @@ export function CertificatePage(attemptId) {
   }
 
   if (!r.eligible) {
-    return `<section class="container page-pad"><div class="empty-state">${ico("alert")}<h1>Sertifikat belum dapat diterbitkan</h1><p>Semua tugas harus selesai dan nilai rata-rata minimal 70/100. Nilai saat ini: ${r.score ?? 0}/100. Portofolio hasil kerja tetap bisa diunduh.</p><div class="inline-actions">${A("report" + suffix, "Lihat Hasil", "outline")}${A("portfolio" + suffix, "Buka Portofolio", "light")}${A(`restart/${r.simulation.id}`, `Coba ${esc(r.simulation.role)} Lagi ${ico("refresh")}`, "primary")}</div></div></section>`;
+    return `<section class="container page-pad"><div class="empty-state">${ico("alert")}<h1>Sertifikat belum dapat diterbitkan</h1><p>Semua tugas harus selesai dan nilai rata-rata minimal ${certificateScoreThreshold(r.simulation)}/100. Nilai saat ini: ${r.score ?? 0}/100. Portofolio hasil kerja tetap bisa diunduh.</p><div class="inline-actions">${A("report" + suffix, "Lihat Hasil", "outline")}${A("portfolio" + suffix, "Buka Portofolio", "light")}${A(`restart/${r.simulation.id}`, `Coba ${esc(r.simulation.role)} Lagi ${ico("refresh")}`, "primary")}</div></div></section>`;
   }
 
   const user = api.state().user,
     id = "SIM-DEMO-" + r.a.id.split("_").pop().toUpperCase(),
     completedAt = r.tasks.map((task) => submittedTask(r.a.tasks[task.id])?.submittedAt).filter(Boolean).sort().at(-1);
 
-  return `<section class="container page-pad certificate-page"><div class="breadcrumbs"><a href="#/report${suffix}">Laporan Kinerja</a>${ico("chevron")}<span>Sertifikat</span></div><div class="certificate-header"><div><div class="eyebrow">BUKTI PENYELESAIAN</div><h1>Sertifikat penyelesaian latihanmu.</h1><p>Diterbitkan setelah semua tugas selesai dengan nilai akhir minimal 70.</p></div><div class="inline-actions"><button class="btn btn-primary" data-act="download-certificate">${ico("download")} Unduh Sertifikat (.svg)</button><button class="btn btn-outline" data-act="print">${ico("file")} Cetak</button></div></div><div class="certificate-paper" id="certificate-paper"><div class="cert-border"><div class="cert-brand">${ico("briefcase")} SiMagang</div><div class="cert-label">CERTIFICATE OF COMPLETION</div><p class="cert-given">Diberikan kepada</p><h2>${esc(user?.name || "Peserta")}</h2><div class="cert-line"></div><p class="cert-descr">Atas penyelesaian simulasi proyek pembelajaran</p><h3>${esc(r.simulation.role)} · ${esc(r.simulation.title)}</h3><p class="cert-descr">${esc(r.simulation.caseName || r.simulation.title)} · ${r.tasks.length} tugas diselesaikan.</p><div class="cert-metadata"><div><small>SKOR AKHIR</small><strong>${r.score}/100</strong></div><div><small>TANGGAL PENYELESAIAN</small><strong>${dated(completedAt)}</strong></div><div><small>ID SERTIFIKAT</small><strong>${esc(id)}</strong></div></div><p class="cert-foot">Sertifikat latihan · Bukan sertifikasi profesi atau bukti pengalaman magang resmi.</p></div></div></section>`;
+  return `<section class="container page-pad certificate-page"><div class="breadcrumbs"><a href="#/report${suffix}">Laporan Kinerja</a>${ico("chevron")}<span>Sertifikat</span></div><div class="certificate-header"><div><div class="eyebrow">BUKTI PENYELESAIAN</div><h1>Sertifikat penyelesaian latihanmu.</h1><p>Diterbitkan setelah semua tugas selesai dengan nilai akhir minimal ${certificateScoreThreshold(r.simulation)}.</p></div><div class="inline-actions"><button class="btn btn-primary" data-act="download-certificate">${ico("download")} Unduh Sertifikat (.svg)</button><button class="btn btn-outline" data-act="print">${ico("file")} Cetak</button></div></div><div class="certificate-paper" id="certificate-paper"><div class="cert-border"><div class="cert-brand">${ico("briefcase")} SiMagang</div><div class="cert-label">CERTIFICATE OF COMPLETION</div><p class="cert-given">Diberikan kepada</p><h2>${esc(user?.name || "Peserta")}</h2><div class="cert-line"></div><p class="cert-descr">Atas penyelesaian simulasi proyek pembelajaran</p><h3>${esc(r.simulation.role)} · ${esc(r.simulation.title)}</h3><p class="cert-descr">${esc(r.simulation.caseName || r.simulation.title)} · ${r.tasks.length} tugas diselesaikan.</p><div class="cert-metadata"><div><small>SKOR AKHIR</small><strong>${r.score}/100</strong></div><div><small>TANGGAL PENYELESAIAN</small><strong>${dated(completedAt)}</strong></div><div><small>ID SERTIFIKAT</small><strong>${esc(id)}</strong></div></div><p class="cert-foot">Sertifikat latihan · Bukan sertifikasi profesi atau bukti pengalaman magang resmi.</p></div></div></section>`;
 }

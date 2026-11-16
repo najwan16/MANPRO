@@ -26,7 +26,7 @@ await save("simulations", simulations.map(({ projectTasks = [], ...simulation })
   title: simulation.title,
   price_idr: simulation.price,
   status: simulation.status,
-  definition: simulation,
+  definition: simulation.projectType === 'group' ? { ...simulation, projectTasks } : simulation,
   updated_at: new Date().toISOString(),
 })));
 

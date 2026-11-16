@@ -1,3 +1,4 @@
+import { frontendProjectIssues } from './frontendProject.js';
 // Penilaian deterministik untuk setiap pengiriman tugas.
 export const RUBRIC_VERSION = 'SA-DEMO-2026.1';
 export function assess(config, answers = {}) {
@@ -20,7 +21,8 @@ export function assess(config, answers = {}) {
   return {score,breakdown,rubricVersion:RUBRIC_VERSION,gradedAt:new Date().toISOString()};
 }
 export function isComplete(config,answers={}) {
-  return config.fields.every(f=>f.type==='multi'?Array.isArray(answers[f.id])&&answers[f.id].length>=(f.minSelections||1)&&answers[f.id].length<=(f.maxSelections||Infinity):f.type==='textarea'?String(answers[f.id]||'').trim().length>=(f.minlength||1):Boolean(answers[f.id]));
+  return config.fields.every(f=>f.type==='multi'?Array.isArray(answers[f.id])&&answers[f.id].length>=(f.minSelections||1)&&answers[f.id].length<=(f.maxSelections||Infinity):f.type==='textarea'?String(answers[f.id]||'').trim().length>=(f.minlength||1):Boolean(answers[f.id]))
+    && frontendProjectIssues(config.id, answers).length === 0;
 }
 // Data lama tetap dapat dibaca setelah alur dua versi dihapus.
 export function submittedTask(data) {return data?.final||data?.v2||data?.v1||null;}
@@ -41,4 +43,11 @@ export function weightedScore(tasks,attempt) {
   return totalWeight?Math.round(available.reduce((sum,item)=>sum+item.score*item.weight,0)/totalWeight):null;
 }
 export function completion(tasks,attempt) {return tasks.every(t=>Boolean(submittedTask(attempt?.tasks?.[t.id])));}
-export function certificateEligible(tasks,attempt) {return completion(tasks,attempt)&&tasks.every(task=>{const submission=submittedTask(attempt?.tasks?.[task.id]);return !task.manualReview||(submission?.assessment?.score!=null&&Number.isFinite(Number(submission.assessment.score)));})&&weightedScore(tasks,attempt)>=70;}
+export function certificateEligible(tasks,attempt, options = {}) {
+  const threshold = Number.isFinite(Number(options.scoreThreshold)) ? Number(options.scoreThreshold) : 70;
+  return completion(tasks,attempt)&&tasks.every(task=>{const submission=submittedTask(attempt?.tasks?.[task.id]);return !task.manualReview||(submission?.assessment?.score!=null&&Number.isFinite(Number(submission.assessment.score)));})&&weightedScore(tasks,attempt)>=threshold;
+}
+export function certificateScoreThreshold(simulation) {
+  const configured = Number(simulation?.certificateScoreThreshold ?? simulation?.certificate?.minimumScore);
+  return Number.isFinite(configured) && configured >= 0 && configured <= 100 ? configured : 70;
+}

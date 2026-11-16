@@ -19,8 +19,11 @@ class LocalStorageStub {
 globalThis.localStorage = new LocalStorageStub();
 
 const validAnswers = (task) => Object.fromEntries(task.fields.map((field) => {
+  if (field.id === 'html') return [field.id, '<main><h1>RuangKita</h1><form id="cari"><label for="kapasitas">Kapasitas</label><input id="kapasitas" type="number"><button type="submit">Cari ruang</button></form><div id="hasil"></div></main>'];
+  if (field.id === 'css') return [field.id, 'body{font-family:sans-serif;max-width:900px;margin:auto;padding:2rem}form{display:flex;gap:1rem}@media(max-width:600px){form{display:block}button{width:100%}}'];
+  if (field.id === 'javascript') return [field.id, 'const ruang=[{nama:"Cendana",kapasitas:8}];document.querySelector("form").addEventListener("submit",event=>{event.preventDefault();const cocok=ruang.filter(item=>item.kapasitas>=Number(document.querySelector("input").value));document.querySelector("#hasil").textContent=cocok.map(item=>item.nama).join(", ")})'];
   if (Object.hasOwn(task.expected || {}, field.id)) return [field.id, structuredClone(task.expected[field.id])];
-  if (field.type === "textarea") return [field.id, "I would validate this recommendation against the stated business goal and user evidence."];
+  if (field.type === "textarea") return [field.id, "Saya menyusun hasil pekerjaan berdasarkan brief, memeriksa kebutuhan pengguna, menguji setiap interaksi, dan mencatat keputusan teknis untuk tim produk. ".repeat(Math.ceil((field.minlength || 1) / 140) + 1)];
   if (field.type === "multi") return [field.id, field.options.slice(0, field.minSelections || 1).map(([value]) => value)];
   return [field.id, field.options.find(([value]) => value)?.[0] || "valid"];
 }));
@@ -28,30 +31,30 @@ const validAnswers = (task) => Object.fromEntries(task.fields.map((field) => {
 test("landing, catalog cards, and details render for every available role", () => {
   api.reset();
   assert.match(HomePage(), /Kenali pekerjaan/);
-  for (const simulation of simulations) {
+  for (const simulation of simulations.filter(item => item.projectType !== 'group')) {
     const card = productCard(simulation);
     assert.match(card, new RegExp(simulation.role.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
     assert.match(card, /Tersedia/);
     const detail = DetailPage(simulation.id);
     assert.match(detail, new RegExp(simulation.role.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
     assert.match(detail, /Aktifkan Akses/);
-    assert.equal((detail.match(/class="syllabus-item simulation-task-item"/g) || []).length, 3);
+    assert.equal((detail.match(/class="syllabus-item simulation-task-item"/g) || []).length, getSimulationTasks(simulation).length);
   }
   api.reset();
 });
 
-test("workspace, report, and progress use the same three task stages for every simulation", () => {
+test("workspace, report, and progress reflect every authored project stage", () => {
   api.reset();
   api.login("Peserta Uji", "peserta.uji@example.com");
 
-  for (const simulation of simulations) {
+  for (const simulation of simulations.filter(item => item.projectType !== 'group')) {
     const taskList = getSimulationTasks(simulation);
-    assert.equal(taskList.length, 3, `${simulation.id} should have three canonical tasks`);
+    assert.ok(taskList.length > 0, `${simulation.id} should have project stages`);
     api.checkout(simulation.id, "qris");
     const attempt = api.startAttempt(simulation.id);
     const workspace = WorkspacePage(taskList[0].id);
     assert.match(workspace, /workspace-shell/);
-    assert.match(workspace, /Tugas 1 dari 3/);
+    assert.match(workspace, new RegExp(`${simulation.id === 'frontend-developer' ? 'Tahap' : 'Tugas'} 1 dari ${taskList.length}`));
 
     for (const task of taskList) {
       api.saveDraft(task.id, validAnswers(task));
@@ -59,13 +62,13 @@ test("workspace, report, and progress use the same three task stages for every s
     }
 
     const progress = ProgressPage();
-    assert.match(progress, new RegExp(`${simulation.role}[\\s\\S]*?3 dari 3 tugas dikirim`));
+    assert.match(progress, new RegExp(`${simulation.role}[\\s\\S]*?${taskList.length} dari ${taskList.length} tugas dikirim`));
     assert.match(progress, /100%/);
     assert.match(progress, /score-pill/);
     assert.doesNotMatch(progress, /NaN/);
 
     const report = ReportPage(attempt.id);
-    assert.match(report, /3 dari 3 tugas dikirim/);
+    assert.match(report, new RegExp(`${taskList.length} dari ${taskList.length} tugas dikirim`));
     assert.doesNotMatch(report, /0 dari 0|NaN/);
   }
 

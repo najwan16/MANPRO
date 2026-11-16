@@ -17,7 +17,7 @@ export function InformationPage(kind) {
       title: "Bantuan menggunakan SiMagang.",
       intro: "Jawaban singkat untuk langkah yang paling sering dibutuhkan peserta.",
       items: [
-        ["Bagaimana memulai?", "Buka Jelajahi Simulasi, pilih posisi, lalu baca rincian proyek. Latihan gratis dapat dicoba tanpa akun."],
+        ["Bagaimana memulai?", "Buka Eksplorasi, pilih simulasi, baca rincian proyek, lalu aktifkan akses untuk mengikuti tahapan bersama mentor."],
         ["Bagaimana menyimpan progres?", "Daftar dengan identitas demo, konfirmasi akses simulasi, lalu kerjakan tugas secara berurutan."],
         ["Apakah pembelian demo menagih uang?", "Tidak. Konfirmasi pembelian pada versi ini hanya mengaktifkan akses simulasi di browser."],
         ["Di mana hasil saya?", "Buka Progres Saya. Setelah semua tugas selesai, laporan kinerja dan portofolio dapat diakses."],

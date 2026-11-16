@@ -47,7 +47,7 @@ export const pill = (label, type = "soft") =>
   `<span class="pill pill-${type}">${esc(label)}</span>`;
 
 export const art = (type = "workflow") =>
-  `<div class="product-art art-${esc(type)}"><div class="art-circle"></div><span class="art-lines"></span>${ico(type, "art-icon")}<span class="art-caption">SIMULASI PEKERJAAN</span></div>`;
+  `<div class="product-art art-${esc(type)}"><div class="art-circle"></div><span class="art-lines"></span>${ico(type, "art-icon")}<span class="art-caption">PROYEK BERBASIS PEKERJAAN</span></div>`;
 
 export const logo = (company) =>
   `<div class="company-avatar" style="background:${company.color}">${esc(company.initials)}</div>`;
@@ -73,7 +73,7 @@ export function optionInput(f, current) {
   if (f.type === "text") return `<label class="work-field"><span>${esc(f.label)}</span><input type="text" data-answer="${f.id}" name="${f.id}" required minlength="${f.minlength || 1}" maxlength="${f.maxlength || 500}" value="${esc(current || "")}" placeholder="${esc(f.placeholder || "Tulis jawaban singkat...")}" /></label>`;
   if (f.type === "textarea") {
     const codeBlock = f.codeSnippet ? `<div class="answer-code-block"><span>${esc(f.codeLanguage || "Kode")}</span><pre><code>${esc(f.codeSnippet)}</code></pre></div>` : "";
-    return `${codeBlock}<label class="work-field"><span>${esc(f.label)} <small style="color:#8b99ac;font-weight:500">· Dicatat pada portofolio, tidak dinilai otomatis</small></span><textarea data-answer="${f.id}" name="${f.id}" rows="4" minlength="${f.minlength || 1}" required placeholder="${esc(f.placeholder || "Tuliskan hasil analisismu...")}">${esc(current || "")}</textarea></label>`;
+    return `${codeBlock}<label class="work-field"><span>${esc(f.label)} <small style="color:#8b99ac;font-weight:500">· Dicatat pada portofolio, tidak dinilai otomatis</small></span><textarea data-answer="${f.id}" name="${f.id}" rows="${['html','css','javascript'].includes(f.id) ? 12 : 4}" minlength="${f.minlength || 1}" required placeholder="${esc(f.placeholder || "Tuliskan hasil analisismu...")}">${esc(current || "")}</textarea></label>`;
   }
   if (f.type === "multi") {
     const v = Array.isArray(current) ? current : [];

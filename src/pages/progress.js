@@ -4,35 +4,28 @@ import { esc, dated } from "../utils/helpers.js";
 import { weightedScore, submittedTask } from "../assessment/rubricEngine.js";
 import { getSimulation, getSimulationTasks, getCompany, CASE } from "../data/catalog.js";
 
-export function ProgressPage() {
-  const allAttempts = api.getAttempts();
-  const attempts = [...new Set(allAttempts.map((attempt) => attempt.simulationId))].map((simulationId) => {
-    const history = allAttempts.filter((attempt) => attempt.simulationId === simulationId);
-    const simulation = getSimulation(simulationId);
-    const taskList = getSimulationTasks(simulation);
-    const active = api.getActive(simulationId);
-    return active
-      || history.find((attempt) => taskList.some((task) => !submittedTask(attempt.tasks[task.id])))
-      || history.find((attempt) => taskList.every((task) => submittedTask(attempt.tasks[task.id])))
-      || history[0];
-  }).filter(Boolean);
-
-  return `<section class="container page-pad progress-page"><div class="eyebrow">PROGRES SAYA</div><h1 class="page-title">Riwayat & progres simulasi</h1><p class="page-intro">Tinjau kembali simulasi yang pernah kamu kerjakan dan lanjutkan tugas berikutnya.</p>
-    ${attempts.length === 0 ? `<div class="content-panel empty-state">${ico("workflow")}<h2>Belum ada simulasi yang diikuti</h2><p>Pilih simulasi di katalog dan mulai kerjakan tugas pertama.</p>${A("explore", "Jelajahi Simulasi", "primary")}</div>` : `<div class="progress-list">${attempts.map((attempt) => {
-      const simulation = getSimulation(attempt.simulationId);
+export function ProgressPage(mentoringData = null) {
+  const followed = api.getMySimulations ? api.getMySimulations() : [];
+  return `<section class="container page-pad progress-page"><div class="eyebrow">PROGRES SAYA</div><h1 class="page-title">Proyek yang kamu ikuti</h1><p class="page-intro">Semua proyek yang sudah kamu akses ada di sini. Buka isinya untuk melihat tahapan, melanjutkan pekerjaan, atau meninjau hasilnya.</p>
+    ${followed.length === 0 ? `<div class="content-panel empty-state">${ico("workflow")}<h2>Belum ada proyek yang diikuti</h2><p>Pilih proyek di Eksplorasi untuk mulai membangun pengalaman kerjamu.</p>${A("explore", "Jelajahi Proyek", "primary")}</div>` : `<div class="progress-list">${followed.map((item) => {
+      const simulation = getSimulation(item.simulationId);
       if (!simulation) return "";
-      const taskList = getSimulationTasks(simulation);
-      const finishedTasks = taskList.filter((task) => submittedTask(attempt.tasks[task.id])).length;
-      const isComplete = taskList.length > 0 && finishedTasks === taskList.length;
-      const score = weightedScore(taskList, attempt);
-      const nextTask = taskList.find((task) => !submittedTask(attempt.tasks[task.id]));
+      const attempt = item.attemptId ? api.getAttempt(item.attemptId) : null;
+      const taskList = getSimulationTasks(simulation, attempt?.roleId);
+      const finishedTasks = item.completedTasks || 0;
+      const isComplete = item.status === "completed";
+      const mentorAssigned = Boolean(mentoringData?.assignments?.some((assignment) => assignment.simulation_id === simulation.id && (!assignment.participant_user_id || assignment.participant_user_id === mentoringData.currentUserId)));
+      const phase = isComplete ? "Selesai" : item.status === "not-started" && !mentorAssigned ? "Menunggu mentor" : item.status === "not-started" ? "Mentor siap" : "Mengerjakan proyek";
+      const score = attempt ? weightedScore(taskList, attempt) : null;
+      const nextTask = item.nextTaskId ? taskList.find((task) => task.id === item.nextTaskId) : null;
       const company = getCompany(simulation.company);
-      const title = simulation.caseName || CASE.name;
-      const continueRoute = nextTask ? `workspace/${nextTask.id}` : `report/${encodeURIComponent(attempt.id)}`;
-
+      const title = simulation.caseName || simulation.title || CASE.name;
+      const continueRoute = isComplete ? `portfolio/${encodeURIComponent(item.attemptId)}` : nextTask ? `workspace/${encodeURIComponent(nextTask.id)}` : `detail/${encodeURIComponent(simulation.id)}`;
       const percent = taskList.length ? Math.round((finishedTasks / taskList.length) * 100) : 0;
-      return `<article class="content-panel progress-card"><div class="progress-card-head"><div><span class="pill pill-${isComplete ? "green" : "blue"}">${isComplete ? "Selesai" : "Sedang Berjalan"}</span><h2>${esc(simulation.role)}</h2><p>${esc(title)} · ${esc(company.name)}</p></div>${score !== null ? scoreTag(score) : ""}</div>
-      <div class="progress-card-body"><div class="dashboard-progress-meta"><span>${finishedTasks} dari ${taskList.length} tugas dikirim</span><span>${percent}%</span></div><div class="dashboard-progress-track" role="progressbar" aria-valuenow="${finishedTasks}" aria-valuemin="0" aria-valuemax="${taskList.length}"><span style="width:${percent}%"></span></div><small>Dimulai pada ${dated(attempt.createdAt)}</small></div>
-      <div class="progress-card-foot">${A(continueRoute, isComplete ? `Lihat Hasil ${ico("arrow")}` : "Lanjutkan Ruang Kerja " + ico("arrow"), "primary")}</div></article>`;
+      const phaseText = item.status === "not-started" ? (mentorAssigned ? "Mentor siap membimbing. Buka detail simulasi untuk memulai." : "Akses aktif. Pengenalan dapat dipelajari sambil menunggu mentor.") : attempt ? `Pengerjaan dimulai ${dated(attempt.createdAt)}` : "";
+      const actionRoute = isComplete ? continueRoute : item.status === "not-started" && !mentorAssigned ? `detail/${encodeURIComponent(simulation.id)}` : continueRoute;
+      return `<article class="content-panel progress-card"><div class="progress-card-head"><div><span class="pill pill-${isComplete ? "green" : phase === "Menunggu mentor" ? "soft" : "blue"}">${phase}</span><h2>${esc(simulation.role || simulation.title)}</h2><p>${esc(title)} · ${esc(company?.name || "Proyek SiMagang")}</p></div>${score !== null ? scoreTag(score) : ""}</div>
+      <div class="progress-card-body"><div class="dashboard-progress-meta"><span>${finishedTasks} dari ${taskList.length} tugas dikirim · ${finishedTasks} tahap selesai</span><span>${percent}%</span></div><div class="dashboard-progress-track" role="progressbar" aria-valuenow="${finishedTasks}" aria-valuemin="0" aria-valuemax="${taskList.length}"><span style="width:${percent}%"></span></div><small>${phaseText}</small><div class="progress-followed-tasks">${taskList.map((task, index) => { const done = submittedTask(attempt?.tasks?.[task.id]); return `<span class="${done ? "done" : ""}">${done ? ico("check") : String(index + 1).padStart(2, "0")} ${esc(task.title)}</span>`; }).join("")}</div></div>
+      <div class="progress-card-foot">${A(actionRoute, isComplete ? `Lihat Hasil ${ico("arrow")}` : item.status === "not-started" && !mentorAssigned ? `Lihat Detail & Penempatan ${ico("arrow")}` : item.status === "not-started" ? `Mulai Proyek ${ico("arrow")}` : "Lanjutkan Pengerjaan " + ico("arrow"), "primary")}</div></article>`;
     }).join("")}</div>`}</section>`;
 }
