@@ -4,7 +4,7 @@ import { esc } from "../utils/helpers.js";
 import { weightedScore, submittedTask, RUBRIC_VERSION, completion, allSubmitted, certificateEligible, certificateScoreThreshold } from "../assessment/rubricEngine.js";
 import { getSimulation, getSimulationTasks, getCompany } from "../data/catalog.js";
 
-function getReport(attemptId) {
+export function getReportData(attemptId) {
   const attempt = attemptId ? api.getAttempt(attemptId) : api.getActive();
   if (!attempt) return null;
   const simulation = getSimulation(attempt.simulationId || "system-analyst");
@@ -15,7 +15,7 @@ function getReport(attemptId) {
 }
 
 export function formatReport(attemptId) {
-  const result = getReport(attemptId);
+  const result = getReportData(attemptId);
   if (!result) return "";
   const { attempt, simulation, taskList, score } = result;
   const user = api.state().user;
@@ -31,7 +31,7 @@ export function formatReport(attemptId) {
 }
 
 export function ReportPage(attemptId) {
-  const result = getReport(attemptId);
+  const result = getReportData(attemptId);
   const suffix = attemptId ? `/${encodeURIComponent(attemptId)}` : "";
   if (!result) return `<section class="container page-pad empty-state">${ico("lock")}<h1>Laporan belum tersedia</h1><p>Selesaikan tugas simulasi untuk melihat hasilnya.</p>${A("progress", "Kembali ke Progres", "primary")}</section>`;
   const { attempt, simulation, taskList, submissions, score } = result;

@@ -19,7 +19,7 @@ import { DashboardPage } from "./pages/dashboard.js";
 import { WorkspacePage, genericArtifact } from "./pages/workspace.js";
 import { ProfilePage } from "./pages/profile.js";
 import { PortfolioPage, formatPortfolio } from "./pages/portfolio.js";
-import { ReportPage, formatReport } from "./pages/report.js";
+import { ReportPage, formatReport, getReportData } from "./pages/report.js";
 import { CertificatePage, downloadCertificate } from "./pages/certificate.js";
 import { InformationPage } from "./pages/information.js";
 import { AuthPage } from "./pages/auth.js";
@@ -38,6 +38,7 @@ import { AdminChatPage } from './pages/adminChat.js';
 import { AdminWorkshopsPage } from './pages/adminWorkshops.js';
 import { SchedulePage } from './pages/schedule.js';
 import { MentorSchedulePage } from './pages/mentorSchedule.js';
+import { downloadReportPdf, downloadBatchReportPdf } from './utils/pdf.js';
 
 const app = document.getElementById("app");
 const catalogFilters = { search: "", category: "all", company: "all", projectType: "all" };
@@ -1044,7 +1045,8 @@ document.addEventListener("click", async (e) => {
         return [row.name, row.email, row.institution || "", batch.simulationId || "", batch.name || "", submitted, progress, row.pendingReview || 0, status, row.averageScore ?? "", row.attendance || 0];
       })]
         .map((line) => line.map((value) => `"${String(value ?? "").replaceAll('"', '""')}"`).join(",")).join("\n");
-      downloadText(`simagang-${summary.batch?.id || "batch"}-report.csv`, csv, "text/csv;charset=utf-8");
+      if (String(t.textContent || "").includes("PDF")) downloadBatchReportPdf({ batch: summary.batch, summary: summary.summary, participants });
+      else downloadText(`simagang-${summary.batch?.id || "batch"}-report.csv`, csv, "text/csv;charset=utf-8");
       break;
     }
     case "admin-review-registration":
@@ -1166,10 +1168,29 @@ document.addEventListener("click", async (e) => {
       toast("Draf artefak diunduh.");
       break;
     }
-    case "download-report":
-      downloadText("SiMagang-Report.md", formatReport(route().split("/")[1]), "text/markdown;charset=utf-8");
-      toast("Laporan diunduh.");
+    case "download-report": {
+      const attemptId = route().split("/")[1];
+      downloadText("SiMagang-Report.md", formatReport(attemptId), "text/markdown;charset=utf-8");
+      const result = getReportData(attemptId);
+      if (result) {
+        const user = api.state().user;
+        const group = result.attempt.groupId ? api.getGroupForSimulation(result.simulation.id)?.name || "-" : "-";
+        downloadReportPdf({
+          name: user?.name,
+          position: result.simulation.roles?.find(role => role.id === result.attempt.roleId)?.name || result.simulation.role,
+          project: result.simulation.caseName || result.simulation.title,
+          group,
+          score: result.score,
+          status: result.score == null ? "Menunggu penilaian mentor" : "Selesai",
+          tasks: result.taskList.map(task => {
+            const submission = submittedTask(result.attempt.tasks?.[task.id]);
+            return { title: task.title, status: submission?.reviewStatus === "pending" ? "Menunggu penilaian mentor" : submission ? "Selesai" : "Belum dikirim", score: submission?.assessment?.score, feedback: submission?.assessment?.breakdown?.map(item => item.feedback).filter(Boolean).join(" ") };
+          }),
+        });
+      }
+      toast("Laporan Markdown dan PDF diunduh.");
       break;
+    }
     case "download-portfolio":
       downloadText("SiMagang-Portfolio.md", formatPortfolio(route().split("/")[1]), "text/markdown;charset=utf-8");
       toast("Portofolio diunduh.");

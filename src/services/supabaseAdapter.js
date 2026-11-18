@@ -53,18 +53,20 @@ export const supabaseAdapter = {
   },
   async getMentorsAndAssignments() {
     const client = requireSupabase();
-    const [mentors, assignments] = await Promise.all([
+    const [mentors, assignments, groupCandidates] = await Promise.all([
       client.from('mentor_profiles').select('user_id,name,source,company_id,expertise,bio').order('name'),
       client.from('mentor_assignments').select('id,mentor_user_id,simulation_id,group_id').order('created_at', { ascending: false }),
+      client.rpc('admin_list_group_mentor_candidates'),
     ]);
     if (mentors.error) throw mentors.error;
     if (assignments.error) throw assignments.error;
+    if (groupCandidates.error && !['PGRST202', '42883'].includes(groupCandidates.error.code)) throw groupCandidates.error;
     let enrollments = await client.rpc('admin_list_active_enrollments');
     if (enrollments.error?.code === 'PGRST202' || enrollments.error?.code === '42883') {
       enrollments = await client.rpc('admin_list_frontend_enrollments');
     }
     if (enrollments.error && !['PGRST202', '42883'].includes(enrollments.error.code)) throw enrollments.error;
-    return { mentors: mentors.data || [], assignments: assignments.data || [], enrollments: enrollments.data || [] };
+    return { mentors: mentors.data || [], assignments: assignments.data || [], enrollments: enrollments.data || [], groupCandidates: groupCandidates.data || [] };
   },
   async assignMentorToParticipant(participantUserId, simulationId, mentorUserId) {
     let { error } = await requireSupabase().rpc('admin_assign_participant_mentor', {
