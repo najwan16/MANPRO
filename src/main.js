@@ -1034,8 +1034,15 @@ document.addEventListener("click", async (e) => {
       if (!report) { toast("Laporan tidak ditemukan."); break; }
       const summary = report.summary || {};
       const participants = summary.participants || [];
-      const header = ["Nama", "Email", "Submission", "Selesai", "Skor rata-rata", "Kehadiran"];
-      const csv = [header, ...participants.map((row) => [row.name, row.email, row.submissions, row.completed ? "Ya" : "Belum", row.averageScore ?? "", row.attendance])]
+      const batch = summary.batch || {};
+      const header = ["Nama", "Email", "Institusi", "Simulasi", "Batch", "Submission", "Progress", "Menunggu review", "Status hasil", "Nilai akhir", "Kehadiran"];
+      const csv = [header, ...participants.map((row) => {
+        const total = Number(row.taskCount || 0);
+        const submitted = Number(row.submissions || 0);
+        const progress = total ? `${Math.round((submitted / total) * 100)}%` : "0%";
+        const status = row.pendingReview > 0 ? "Menunggu penilaian mentor" : row.completed ? "Selesai" : submitted ? "Sedang mengerjakan" : "Belum mulai";
+        return [row.name, row.email, row.institution || "", batch.simulationId || "", batch.name || "", submitted, progress, row.pendingReview || 0, status, row.averageScore ?? "", row.attendance || 0];
+      })]
         .map((line) => line.map((value) => `"${String(value ?? "").replaceAll('"', '""')}"`).join(",")).join("\n");
       downloadText(`simagang-${summary.batch?.id || "batch"}-report.csv`, csv, "text/csv;charset=utf-8");
       break;
