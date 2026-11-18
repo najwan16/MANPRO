@@ -34,6 +34,7 @@ import { MentorReviewsPage } from "./pages/mentorReviews.js";
 import { AdminMentorsPage } from './pages/adminMentors.js';
 import { MentoringPage } from './pages/mentoring.js';
 import { ChatPage } from './pages/chat.js';
+import { AdminChatPage } from './pages/adminChat.js';
 import { AdminWorkshopsPage } from './pages/adminWorkshops.js';
 import { SchedulePage } from './pages/schedule.js';
 import { MentorSchedulePage } from './pages/mentorSchedule.js';
@@ -103,9 +104,9 @@ function startMentoringRealtime() {
     if (mentoringRealtimeRefreshTimer) clearTimeout(mentoringRealtimeRefreshTimer);
     mentoringRealtimeRefreshTimer = setTimeout(async () => {
       mentoringRealtimeRefreshTimer = null;
-      if (document.hidden || !['mentoring', 'mentor', 'chat', 'progress'].includes(route().split('/')[0])) return;
+      if (document.hidden || !['mentoring', 'mentor', 'chat', 'admin-chat', 'progress'].includes(route().split('/')[0])) return;
       try {
-        mentoringData = await authApi.getMentoringData();
+        mentoringData = await authApi.getMentoringData(adminAccess);
         mentoringError = '';
         render(false);
       } catch (error) {
@@ -135,8 +136,8 @@ async function refreshLiveView() {
     if (['dashboard', 'explore', 'detail', 'progress'].includes(name)) {
       changed = await api.refreshEntitlements();
     }
-    if (['detail', 'progress', 'mentoring', 'mentor', 'chat'].includes(name)) {
-      const next = await authApi.getMentoringData();
+    if (['detail', 'progress', 'group', 'mentoring', 'mentor', 'chat', 'admin-chat'].includes(name)) {
+      const next = await authApi.getMentoringData(adminAccess);
       changed = dataSignature(next) !== dataSignature(mentoringData) || changed;
       mentoringData = next;
       mentoringError = '';
@@ -387,10 +388,10 @@ function render(scroll = false) {
   const [name, id, subId] = value.split("/");
   if (isSupabase && api.state().user) startAppRealtime();
   else stopAppRealtime();
-  if (isSupabase && ['mentoring', 'mentor', 'chat'].includes(name)) {
+  if (isSupabase && ['mentoring', 'mentor', 'chat', 'admin-chat'].includes(name)) {
     startMentoringRealtime();
     if (!mentoringPoll) mentoringPoll = setInterval(async () => {
-      if (document.hidden || !['mentoring', 'mentor', 'chat'].includes(route().split('/')[0])) return;
+      if (document.hidden || !['mentoring', 'mentor', 'chat', 'admin-chat'].includes(route().split('/')[0])) return;
       try { mentoringData = await authApi.getMentoringData(); render(false); }
       catch (error) { mentoringError = error.message; render(false); }
     }, 15000);
@@ -412,7 +413,7 @@ function render(scroll = false) {
   }
   const s = api.state();
   const signedDashboard = name === "dashboard" && !!s.user;
-  const protectedRoutes = ["dashboard", "checkout", "welcome", "workspace", "report", "portfolio", "certificate", "profile", "restart", "schedule", "admin", "admin-mentors", "admin-workshops", "mentor-schedule", "group", "mentoring", "mentor", "mentor-reviews", "chat"];
+  const protectedRoutes = ["dashboard", "checkout", "welcome", "workspace", "report", "portfolio", "certificate", "profile", "restart", "schedule", "admin", "admin-mentors", "admin-workshops", "admin-chat", "mentor-schedule", "group", "mentoring", "mentor", "mentor-reviews", "chat"];
 
   if (name === "free" && id === "start") {
     const simulationId = subId || "system-analyst";
@@ -430,14 +431,9 @@ function render(scroll = false) {
     go("auth");
     return;
   }
-  if (["admin", "admin-mentors", "admin-workshops"].includes(name) && s.user && !adminAccess) {
+  if (["admin", "admin-mentors", "admin-workshops", "admin-chat"].includes(name) && s.user && !adminAccess) {
     go("dashboard");
     toast(isSupabase ? "Akun ini belum memiliki akses admin." : "Ruang admin hanya tersedia melalui autentikasi Supabase.");
-    return;
-  }
-  if (name === "chat" && s.user && adminAccess) {
-    go("admin");
-    toast("Chat tersedia untuk peserta dan mentor.");
     return;
   }
   if (name === 'mentor' && s.user && !mentorAccess) { go('dashboard'); toast('Akun ini belum memiliki penugasan mentor.'); return; }
@@ -483,6 +479,11 @@ function render(scroll = false) {
     return;
   }
 
+  if (name === 'mentoring' && id && mentoringData) {
+    const assignment = mentoringData.assignments?.find(item => item.simulation_id === id && (!item.participant_user_id || item.participant_user_id === mentoringData.currentUserId));
+    if (assignment) { go(`chat/${encodeURIComponent(assignment.id)}`); return; }
+  }
+
   let view;
   switch (name) {
     case "home":
@@ -503,7 +504,12 @@ function render(scroll = false) {
       }
       break;
     case "group":
-      view = GroupPage(id, { artifacts: groupArtifacts });
+      view = GroupPage(id, { artifacts: groupArtifacts, mentoringData });
+      if (!mentoringData && !mentoringLoading && !mentoringError && isSupabase) {
+        mentoringLoading = true;
+        authApi.getMentoringData().then(data => { mentoringData = data; if (route().split('/')[0] === 'group') render(); })
+          .catch(error => { mentoringError = error.message; }).finally(() => { mentoringLoading = false; });
+      }
       if (!groupArtifacts && !groupArtifactsLoading && isSupabase) {
         groupArtifactsLoading = true;
         authApi.getSharedArtifacts(id).then(data => { groupArtifacts = data; if (route().split('/')[0] === 'group') render(); })
@@ -521,10 +527,18 @@ function render(scroll = false) {
       }
       break;
     case 'chat':
-      view = mentoringError ? `<section class="container page-pad empty-state"><h1>Chat belum dapat dibuka</h1><p>${esc(mentoringError)}</p></section>` : isSupabase ? ChatPage(mentoringData, id || null, mentorAccess) : '<section class="container page-pad empty-state"><h1>Chat belum tersedia</h1><p>Chat mentor memerlukan koneksi Supabase.</p></section>';
+      view = mentoringError ? `<section class="container page-pad empty-state"><h1>Chat belum dapat dibuka</h1><p>${esc(mentoringError)}</p></section>` : isSupabase ? ChatPage(mentoringData, id || null, mentorAccess, adminAccess) : '<section class="container page-pad empty-state"><h1>Chat belum tersedia</h1><p>Chat mentor memerlukan koneksi Supabase.</p></section>';
       if (!mentoringData && !mentoringLoading && !mentoringError && isSupabase) {
         mentoringLoading = true;
-        authApi.getMentoringData().then(data => { mentoringData = data; if (route().split('/')[0] === 'chat') render(); })
+        authApi.getMentoringData(adminAccess).then(data => { mentoringData = data; if (route().split('/')[0] === 'chat') render(); })
+          .catch(error => { mentoringError = error.message; render(); }).finally(() => { mentoringLoading = false; });
+      }
+      break;
+    case 'admin-chat':
+      view = mentoringError ? `<section class="container page-pad empty-state"><h1>Ruang chat admin belum dapat dibuka</h1><p>${esc(mentoringError)}</p></section>` : isSupabase ? AdminChatPage(mentoringData) : '<section class="container page-pad empty-state"><h1>Ruang chat admin belum tersedia</h1><p>Ruang ini memerlukan koneksi Supabase.</p></section>';
+      if (!mentoringData && !mentoringLoading && !mentoringError && isSupabase) {
+        mentoringLoading = true;
+        authApi.getMentoringData(true).then(data => { mentoringData = data; if (route().split('/')[0] === 'admin-chat') render(); })
           .catch(error => { mentoringError = error.message; render(); }).finally(() => { mentoringLoading = false; });
       }
       break;
@@ -726,6 +740,11 @@ document.addEventListener("input", (e) => {
 });
 
 document.addEventListener("change", (e) => {
+  if (e.target.matches('[data-admin-chat-simulation]')) {
+    const value = e.target.value;
+    document.querySelectorAll('[data-chat-room-simulation]').forEach(card => { card.hidden = Boolean(value && card.dataset.chatRoomSimulation !== value); });
+    return;
+  }
   if (e.target.matches('[data-question-field="type"]')) {
     const form = document.getElementById("admin-simulation-form");
     if (form) {
@@ -1039,7 +1058,7 @@ document.addEventListener("click", async (e) => {
       } catch (error) { toast(error.message || 'Artefak belum dapat dibatalkan.'); }
       break;
     case 'refresh-mentoring':
-      try { mentoringData = await authApi.getMentoringData(); render(false); toast('Percakapan diperbarui.'); }
+      try { mentoringData = await authApi.getMentoringData(adminAccess); render(false); toast('Percakapan diperbarui.'); }
       catch (error) { toast(error.message || 'Percakapan belum dapat dimuat.'); }
       break;
     case "preview-frontend": {

@@ -30,6 +30,9 @@ export function DetailPage(id, mentoringData = null) {
   const mentorAssigned = Boolean(mentoringData?.assignments?.some((assignment) =>
     assignment.simulation_id === simulation.id && (!assignment.participant_user_id || assignment.participant_user_id === mentoringData.currentUserId)
   ));
+  const myMentorAssignment = mentoringData?.assignments?.find((assignment) =>
+    assignment.simulation_id === simulation.id && (!assignment.participant_user_id || assignment.participant_user_id === mentoringData.currentUserId)
+  );
   const mentorRequired = simulation.mentoringEnabled !== false && !isGroup;
   const mentorReady = !mentorRequired || mentorAssigned;
   const nextTask = activeAttempt && taskList.find((task) => !submittedTask(activeAttempt.tasks[task.id]));

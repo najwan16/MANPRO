@@ -101,14 +101,15 @@ export const supabaseAdapter = {
     if (error) throw error;
     return data;
   },
-  async getMentoringData() {
+  async getMentoringData(includeAdminRooms = false) {
     const client = requireSupabase();
-    const [assignments, requests, messages, mentors, progress] = await Promise.all([
+    const [assignments, requests, messages, mentors, progress, chatRooms] = await Promise.all([
       client.from('mentor_assignments').select('id,mentor_user_id,simulation_id,group_id,participant_user_id'),
       client.from('mentoring_requests').select('id,assignment_id,author_user_id,title,status,created_at,updated_at').order('created_at', { ascending: false }),
       client.from('mentoring_messages').select('id,request_id,author_user_id,body,created_at').order('created_at'),
       client.from('mentor_profiles').select('user_id,name,source,company_id,expertise,bio'),
       this.getMentorProgress(),
+      includeAdminRooms ? this.getAdminChatRooms() : Promise.resolve([]),
     ]);
     if (assignments.error?.code === '42703') {
       const fallback = await client.from('mentor_assignments').select('id,mentor_user_id,simulation_id,group_id');
@@ -116,7 +117,13 @@ export const supabaseAdapter = {
       assignments.error = fallback.error;
     }
     for (const result of [assignments, requests, messages, mentors]) if (result.error) throw result.error;
-    return { assignments: assignments.data || [], requests: requests.data || [], messages: messages.data || [], mentors: mentors.data || [], progress: progress || [], currentUserId: authenticatedUserId };
+    return { assignments: assignments.data || [], requests: requests.data || [], messages: messages.data || [], mentors: mentors.data || [], progress: progress || [], chatRooms: chatRooms || [], currentUserId: authenticatedUserId };
+  },
+  async getAdminChatRooms() {
+    const { data, error } = await requireSupabase().rpc('admin_list_chat_rooms');
+    if (['42501', '42883', 'PGRST202'].includes(error?.code)) return [];
+    if (error) throw error;
+    return data || [];
   },
   async getMentorProgress() {
     const { data, error } = await requireSupabase().rpc('mentor_list_participant_progress');
