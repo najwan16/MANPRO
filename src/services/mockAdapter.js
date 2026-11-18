@@ -90,7 +90,7 @@ export const mockApi={
       const taskList=getSimulationTasks(simulation,attempt?.roleId);
       const completedTasks=attempt?taskList.filter(task=>Boolean(submittedTask(attempt.tasks[task.id]))).length:0;
       const nextTask=attempt?taskList.find(task=>!submittedTask(attempt.tasks[task.id])):null;
-      const status=!attempt?'not-started':taskList.length&&completedTasks===taskList.length?'completed':'in-progress';
+      const status=!attempt?'not-started':taskList.length&&completion(taskList,attempt)?'completed':'in-progress';
       return {simulationId:simulation.id,attemptId:attempt?.id||null,status,completedTasks,totalTasks:taskList.length,percent:taskList.length?Math.round(completedTasks/taskList.length*100):0,nextTaskId:nextTask?.id||null,nextTaskTitle:nextTask?.title||null};
     });
   },

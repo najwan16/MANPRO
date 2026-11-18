@@ -26,6 +26,11 @@ export function isComplete(config,answers={}) {
 }
 // Data lama tetap dapat dibaca setelah alur dua versi dihapus.
 export function submittedTask(data) {return data?.final||data?.v2||data?.v1||null;}
+export function allSubmitted(tasks,attempt) {return tasks.every(t=>Boolean(submittedTask(attempt?.tasks?.[t.id])));}
+function manualReviewFinished(task, submission) {
+  if (!task.manualReview) return true;
+  return submission?.reviewStatus !== 'pending' && Number.isFinite(Number(submission?.assessment?.score));
+}
 export function weightedScore(tasks,attempt) {
   const pendingManualReview=tasks.some(task=>{
     const submission=submittedTask(attempt?.tasks?.[task.id]);
@@ -42,10 +47,10 @@ export function weightedScore(tasks,attempt) {
   const totalWeight=available.reduce((sum,item)=>sum+item.weight,0);
   return totalWeight?Math.round(available.reduce((sum,item)=>sum+item.score*item.weight,0)/totalWeight):null;
 }
-export function completion(tasks,attempt) {return tasks.every(t=>Boolean(submittedTask(attempt?.tasks?.[t.id])));}
+export function completion(tasks,attempt) {return allSubmitted(tasks,attempt)&&tasks.every(task=>manualReviewFinished(task,submittedTask(attempt?.tasks?.[task.id])));}
 export function certificateEligible(tasks,attempt, options = {}) {
   const threshold = Number.isFinite(Number(options.scoreThreshold)) ? Number(options.scoreThreshold) : 70;
-  return completion(tasks,attempt)&&tasks.every(task=>{const submission=submittedTask(attempt?.tasks?.[task.id]);return !task.manualReview||(submission?.assessment?.score!=null&&Number.isFinite(Number(submission.assessment.score)));})&&weightedScore(tasks,attempt)>=threshold;
+  return completion(tasks,attempt)&&weightedScore(tasks,attempt)>=threshold;
 }
 export function certificateScoreThreshold(simulation) {
   const configured = Number(simulation?.certificateScoreThreshold ?? simulation?.certificate?.minimumScore);

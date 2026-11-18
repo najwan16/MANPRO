@@ -52,7 +52,7 @@ export const frontendCourse = {
       ], expected: { flow: 'filter' }, weights: { flow: 100 }, feedback: { flow: 'Pengguna perlu memilih kebutuhan dan melihat ruang yang sesuai sebelum membuat keputusan.' },
     },
     {
-      id: 'frontend-bangun', title: 'Bangun antarmuka awal', duration: '90 menit',
+      id: 'frontend-bangun', title: 'Bangun antarmuka awal', duration: '90 menit', manualReview: true,
       question: 'Tulis HTML semantik dan CSS responsif untuk pencarian ruang, daftar hasil, serta ringkasan pemesanan. Gunakan panel pratinjau untuk memeriksa tampilan.',
       briefing: 'Tech Lead meminta struktur HTML yang jelas, label pada setiap input, dan tampilan yang nyaman di ponsel. Mulailah dari konten dan interaksi inti sebelum merapikan visual.',
       deliverable: 'Prototipe HTML dan CSS yang responsif', coursePreview: true,
@@ -63,7 +63,7 @@ export const frontendCourse = {
       ], expected: { semantic: 'form' }, weights: { semantic: 100 }, feedback: { semantic: 'Formulir semantik dengan label memudahkan penggunaan keyboard dan pembaca layar.' },
     },
     {
-      id: 'frontend-interaksi', title: 'Tambahkan pencarian dan pemesanan', duration: '90 menit',
+      id: 'frontend-interaksi', title: 'Tambahkan pencarian dan pemesanan', duration: '90 menit', manualReview: true,
       question: 'Lanjutkan prototipe dengan JavaScript: saring ruang berdasarkan kapasitas, tampilkan hasil, dan beri konfirmasi saat pengguna memilih ruang. Uji di panel pratinjau.',
       briefing: 'Product Manager menambahkan satu syarat: jika tidak ada ruang yang cocok, tampilkan pesan yang membantu pengguna mencoba pilihan lain. Jangan kirim data ke server; ini masih prototipe.',
       deliverable: 'Prototipe interaktif dengan data contoh', coursePreview: true,

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mockApi as api } from '../src/services/mockAdapter.js';
 import { getSimulation, getSimulationTasks } from '../src/data/catalog.js';
 import { frontendPreviewDocument } from '../src/components/frontendPreview.js';
-import { completion, certificateEligible } from '../src/assessment/rubricEngine.js';
+import { completion, certificateEligible, submittedTask } from '../src/assessment/rubricEngine.js';
+import { writeState } from '../src/utils/storage.js';
 
 class Storage { values = new Map(); getItem(key) { return this.values.get(key) ?? null; } setItem(key, value) { this.values.set(key, String(value)); } }
 globalThis.localStorage = new Storage();
@@ -28,6 +29,16 @@ test('kelas Frontend menghasilkan proyek enam tahap dan sertifikat setelah selur
     api.saveDraft(task.id, answers);
     api.submitTask(task.id);
   }
+  const pending = api.getAttempt(attempt.id);
+  assert.equal(completion(tasks, pending), false);
+  assert.equal(certificateEligible(tasks, pending), false);
+  const state = api.state();
+  const storedAttempt = state.attempts.find((item) => item.id === attempt.id);
+  for (const task of tasks.filter((item) => item.manualReview)) {
+    submittedTask(storedAttempt.tasks[task.id]).reviewStatus = 'reviewed';
+    submittedTask(storedAttempt.tasks[task.id]).assessment = { score: 90, breakdown: [], rubricVersion: 'MENTOR-1' };
+  }
+  writeState(state);
   const completed = api.getAttempt(attempt.id);
   assert.equal(completion(tasks, completed), true);
   assert.equal(certificateEligible(tasks, completed), true);

@@ -1,7 +1,7 @@
 import { api } from "../services/index.js";
 import { ico, A, scoreTag } from "../components/ui.js";
 import { esc, dated } from "../utils/helpers.js";
-import { weightedScore, submittedTask } from "../assessment/rubricEngine.js";
+import { weightedScore, submittedTask, allSubmitted } from "../assessment/rubricEngine.js";
 import { getSimulation, getSimulationTasks, getCompany, CASE } from "../data/catalog.js";
 import { getBatch } from "../data/batches.js";
 
@@ -15,15 +15,16 @@ export function ProgressPage(mentoringData = null) {
       const taskList = getSimulationTasks(simulation, attempt?.roleId);
       const finishedTasks = item.completedTasks || 0;
       const isComplete = item.status === "completed";
+      const pendingReviewCount = taskList.filter((task) => submittedTask(attempt?.tasks?.[task.id])?.reviewStatus === "pending").length;
       const mentorAssigned = Boolean(mentoringData?.assignments?.some((assignment) => assignment.simulation_id === simulation.id && (!assignment.participant_user_id || assignment.participant_user_id === mentoringData.currentUserId)));
-      const phase = isComplete ? "Selesai" : item.status === "not-started" && !mentorAssigned ? "Menunggu mentor" : item.status === "not-started" ? "Mentor siap" : "Mengerjakan proyek";
+      const phase = isComplete ? "Selesai" : pendingReviewCount ? "Menunggu penilaian mentor" : item.status === "not-started" && !mentorAssigned ? "Menunggu mentor" : item.status === "not-started" ? "Mentor siap" : "Mengerjakan proyek";
       const score = attempt ? weightedScore(taskList, attempt) : null;
       const nextTask = item.nextTaskId ? taskList.find((task) => task.id === item.nextTaskId) : null;
       const company = getCompany(simulation.company);
       const registration = api.getMyRegistration?.(simulation.id);
       const batch = registration ? getBatch(registration.batchId) : null;
       const title = simulation.caseName || simulation.title || CASE.name;
-      const continueRoute = isComplete ? `portfolio/${encodeURIComponent(item.attemptId)}` : nextTask ? `workspace/${encodeURIComponent(nextTask.id)}` : `detail/${encodeURIComponent(simulation.id)}`;
+      const continueRoute = isComplete ? `portfolio/${encodeURIComponent(item.attemptId)}` : pendingReviewCount && attempt && allSubmitted(taskList, attempt) ? `report/${encodeURIComponent(item.attemptId)}` : nextTask ? `workspace/${encodeURIComponent(nextTask.id)}` : `detail/${encodeURIComponent(simulation.id)}`;
       const percent = taskList.length ? Math.round((finishedTasks / taskList.length) * 100) : 0;
       const phaseText = item.status === "not-started" ? (mentorAssigned ? "Mentor siap membimbing. Buka detail simulasi untuk memulai." : "Akses aktif. Pengenalan dapat dipelajari sambil menunggu mentor.") : attempt ? `Pengerjaan dimulai ${dated(attempt.createdAt)}` : "";
       const actionRoute = isComplete ? continueRoute : item.status === "not-started" && !mentorAssigned ? `detail/${encodeURIComponent(simulation.id)}` : continueRoute;

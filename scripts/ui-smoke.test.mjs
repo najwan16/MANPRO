@@ -64,7 +64,7 @@ test("workspace, report, and progress reflect every authored project stage", () 
     const progress = ProgressPage();
     assert.match(progress, new RegExp(`${simulation.role}[\\s\\S]*?${taskList.length} dari ${taskList.length} tugas dikirim`));
     assert.match(progress, /100%/);
-    assert.match(progress, /score-pill/);
+    assert.match(progress, simulation.id === 'frontend-developer' ? /Menunggu penilaian mentor|Mengerjakan proyek/ : /score-pill/);
     assert.doesNotMatch(progress, /NaN/);
 
     const report = ReportPage(attempt.id);

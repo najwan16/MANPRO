@@ -1,5 +1,5 @@
 import { api, authApi, isSupabase } from "./services/index.js";
-import { completion, certificateEligible, submittedTask, certificateScoreThreshold } from "./assessment/rubricEngine.js";
+import { completion, allSubmitted, certificateEligible, submittedTask, certificateScoreThreshold } from "./assessment/rubricEngine.js";
 import { frontendProjectIssues } from "./assessment/frontendProject.js";
 import { tasks, taskById } from "./data/systemAnalyst.js";
 import { getFreeTrial } from "./data/freeTrials.js";
@@ -654,6 +654,7 @@ function render(scroll = false) {
   app.innerHTML = frame(view, ["explore", "detail"].includes(name) ? "explore" : name, {
     full: !signedDashboard && ["home", "dashboard", "auth", "register", "free", "workspace"].includes(name),
   });
+  if (name === "mentor-reviews") document.querySelector("[data-act='mentor-select-simulation']")?.click();
 
   if (name === "admin") ensureAdminMetadataFields();
 
@@ -992,11 +993,11 @@ document.addEventListener("submit", async (e) => {
       await api.flushState();
       const attempt = api.getActive(cfg.simulationId || "system-analyst");
       const taskList = getSimulationTasks(getSimulation(attempt?.simulationId || cfg.simulationId || "system-analyst"), attempt?.roleId);
-      if (attempt && completion(taskList, attempt)) {
+      if (attempt && allSubmitted(taskList, attempt)) {
         location.hash = `#/report/${encodeURIComponent(attempt.id)}`;
-        toast(certificateEligible(taskList, attempt, { scoreThreshold: certificateScoreThreshold(getSimulation(attempt?.simulationId || cfg.simulationId)) })
+        toast(completion(taskList, attempt) && certificateEligible(taskList, attempt, { scoreThreshold: certificateScoreThreshold(getSimulation(attempt?.simulationId || cfg.simulationId)) })
           ? "Simulasi selesai! Portofolio dan sertifikatmu sudah tersedia."
-          : "Simulasi selesai! Portofolio dan laporanmu sudah tersedia.");
+          : completion(taskList, attempt) ? "Simulasi selesai! Portofolio dan laporanmu sudah tersedia." : "Semua tugas terkirim. Laporan menunggu penilaian mentor.");
       } else {
         render(false);
         toast(isSupabase ? "Tugas dinilai dan tersimpan di Supabase." : "Tugas dinilai dan tersimpan di perangkat ini.");
@@ -1013,6 +1014,20 @@ document.addEventListener("click", async (e) => {
   if (!t) return;
   const action = t.dataset.act;
 
+  if (action === "mentor-select-simulation" || action === "mentor-select-participant") {
+    const simulationId = t.dataset.simulationId;
+    const participantKey = action === "mentor-select-participant" ? t.dataset.participantKey : null;
+    document.querySelectorAll("[data-act='mentor-select-simulation']").forEach((button) => button.classList.toggle("active", button.dataset.simulationId === simulationId));
+    if (action === "mentor-select-simulation") {
+      const participants = [...new Map((mentorReviews || []).filter((item) => item.simulation_id === simulationId).map((item) => [item.group_id || item.user_id, item.group_name || item.user_email || item.user_id])).entries()];
+      const list = document.querySelector("[data-mentor-participants]");
+      if (list) list.innerHTML = participants.map(([key, label], index) => `<button type="button" class="mentor-participant-button ${index === 0 ? "active" : ""}" data-act="mentor-select-participant" data-simulation-id="${esc(simulationId)}" data-participant-key="${esc(key)}">${esc(label)}<small>${(mentorReviews || []).filter((item) => item.simulation_id === simulationId && (item.group_id || item.user_id) === key && item.review_status === "pending").length} task menunggu</small></button>`).join("");
+    }
+    const selectedParticipant = participantKey || document.querySelector(`[data-act='mentor-select-participant'][data-simulation-id='${CSS.escape(simulationId)}']`)?.dataset.participantKey;
+    document.querySelectorAll(".mentor-review-card").forEach((card) => { card.hidden = !(card.dataset.simulationId === simulationId && (!selectedParticipant || card.dataset.participantKey === selectedParticipant)); });
+    document.querySelectorAll("[data-act='mentor-select-participant']").forEach((button) => button.classList.toggle("active", button.dataset.simulationId === simulationId && button.dataset.participantKey === selectedParticipant));
+    return;
+  }
   switch (action) {
     case "download-batch-report": {
       const report = (adminBatchReports || []).find((item) => item.id === t.dataset.reportId);
