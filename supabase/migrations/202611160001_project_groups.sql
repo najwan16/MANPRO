@@ -75,7 +75,7 @@ begin
     if p_action = 'create' then
       if char_length(trim(coalesce(p_group_name,''))) not between 3 and 60 then raise exception 'Invalid group name'; end if;
       insert into public.project_groups(simulation_id,name,invite_code,owner_user_id)
-      values(p_simulation_id,trim(p_group_name),upper(substr(encode(gen_random_bytes(9),'hex'),1,8)),v_uid)
+      values(p_simulation_id,trim(p_group_name),upper(substr(encode(extensions.gen_random_bytes(9),'hex'),1,8)),v_uid)
       returning * into v_group;
     else
       select * into v_group from public.project_groups where simulation_id = p_simulation_id and invite_code = upper(trim(p_invite_code)) for update;
