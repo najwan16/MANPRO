@@ -141,6 +141,12 @@ const defaultSimulations = [
 
 export let companies = defaultCompanies;
 export let simulations = defaultSimulations;
+// MVP scope: publish the two finalized programs. Frontend is individual;
+// Backend is a role-based group project. Other simulations remain internal
+// until their content and operational flows are finalized.
+export const ENABLED_SIMULATION_IDS = new Set(["frontend-developer", "backend-api-team"]);
+export const getEnabledSimulations = () => simulations.filter((simulation) => ENABLED_SIMULATION_IDS.has(simulation.id));
+export const isSimulationEnabled = (id) => ENABLED_SIMULATION_IDS.has(id);
 
 // In Supabase mode the database becomes the runtime catalog. Local definitions
 // remain as a demo fallback and as the initial data source for the seed script.

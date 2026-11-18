@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mockApi as api} from '../src/services/mockAdapter.js';
 import {freeTask,tasks} from '../src/data/systemAnalyst.js';
 import {weightedScore,completion,certificateEligible,submittedTask} from '../src/assessment/rubricEngine.js';
+import {readState,writeState} from '../src/utils/storage.js';
 class LocalStorageStub { constructor(){this.values=new Map()}getItem(k){return this.values.get(k)??null}setItem(k,v){this.values.set(k,String(v))}removeItem(k){this.values.delete(k)}clear(){this.values.clear()}}
 globalThis.localStorage=new LocalStorageStub();
 const correct=config=>Object.fromEntries([...Object.entries(config.expected).map(([k,v])=>[k,structuredClone(v)]),...config.fields.filter(f=>f.type==='textarea').map(f=>[f.id,'Sebagai staf, saya ingin mengecek jadwal agar tidak terjadi benturan pemesanan.'])]);
@@ -54,6 +55,28 @@ test('checkout grants scoped access; each task is submitted once',()=>{
   assert.ok(api.getAttempt(attempt.id),'completed attempt and its results remain available after sign-in');
   assert.equal(api.getActive(),null,'completed work is not treated as an active session');
 });
+test('program registration stores the selected batch and waits for admin approval',()=>{
+  api.reset();api.login('Batch Tester','batch.tester@example.com');
+  const registration=api.registerForProgram('frontend-developer','batch-frontend-01');
+  assert.equal(registration.batchId,'batch-frontend-01');
+  assert.equal(registration.status,'pending');
+  assert.equal(api.getMyRegistration('frontend-developer').batchId,'batch-frontend-01');
+  assert.equal(api.state().entitlements.length,0);
+  assert.throws(()=>api.registerForProgram('frontend-developer','batch-frontend-01'),/sudah mendaftar/);
+  api.reset();
+});
+test('approved workshop attempts keep the selected batch in the demo adapter',()=>{
+  api.reset();api.login('Batch Attempt Tester','batch.attempt@example.com');
+  api.registerForProgram('frontend-developer','batch-frontend-01');
+  const state=readState();
+  state.registrations[0].status='approved';
+  state.registrations[0].approvedAt=new Date().toISOString();
+  state.entitlements.push({simulationId:'frontend-developer',userEmail:state.user.email,status:'active',projectMode:'individual'});
+  writeState(state);
+  const attempt=api.startAttempt('frontend-developer');
+  assert.equal(attempt.batchId,'batch-frontend-01');
+  api.reset();
+});
 test('draft survives logout and does not raise progress before submission',()=>{
   api.reset();api.login('Dina','dina@example.com');api.checkout('system-analyst','qris');api.startAttempt();
   api.saveDraft('requirements',correct(tasks[0]));
@@ -82,9 +105,9 @@ test('dashboard recommendations and counts use the signed-in user data',()=>{
   assert.equal(summary.recommendations.length,2);
   assert.equal(summary.recommendations[0].reason,'Pilihan untuk dijelajahi');
   api.submitFree(incorrect(freeTask));
-  summary=api.getDashboardSummary();assert.equal(summary.recommendations[0].simulation.id,'system-analyst');assert.equal(summary.recommendations[0].reason,'Berdasarkan hasil latihanmu');
-  api.updateProfile({name:'Alya',email:'alya@example.com',nickname:'',interest:'uiux-designer',avatarColor:'navy'});
-  summary=api.getDashboardSummary();assert.equal(summary.recommendations[1].simulation.id,'uiux-designer');assert.equal(summary.recommendations[1].simulation.status,'ready');
+  summary=api.getDashboardSummary();assert.equal(summary.recommendations[0].simulation.id,'frontend-developer');assert.equal(summary.recommendations[0].reason,'Pilihan untuk dijelajahi');
+  api.updateProfile({name:'Alya',email:'alya@example.com',nickname:'',interest:'frontend-developer',avatarColor:'navy'});
+  summary=api.getDashboardSummary();assert.equal(summary.recommendations[0].simulation.id,'frontend-developer');assert.equal(summary.recommendations[0].simulation.status,'ready');
   api.checkout('system-analyst','qris');api.startAttempt();
   summary=api.getDashboardSummary();assert.equal(summary.joinedCount,1);assert.equal(summary.active.finishedTasks,0);assert.equal(summary.active.nextTaskId,'requirements');
   let mySimulations=api.getMySimulations();assert.equal(mySimulations.length,1);assert.equal(mySimulations[0].status,'in-progress');assert.equal(mySimulations[0].percent,0);
@@ -105,11 +128,11 @@ test('my simulations shows owned access as not started and completed tasks as 10
 });
 test('editing profile preserves project access, progress, and preferences',()=>{
   api.reset();api.login('Andi Pratama','andi@example.com');api.checkout('system-analyst','qris');const attempt=api.startAttempt();
-  const saved=api.updateProfile({name:'Andi Saputra',email:'andi.baru@example.com',nickname:'Andi',interest:'system-analyst',avatarColor:'teal',institution:'Universitas Contoh',major:'Sistem Informasi',educationLevel:'S1',city:'Bandung',bio:'Tertarik pada analisis kebutuhan pengguna.'});
+  const saved=api.updateProfile({name:'Andi Saputra',email:'andi.baru@example.com',nickname:'Andi',interest:'frontend-developer',avatarColor:'teal',institution:'Universitas Contoh',major:'Sistem Informasi',educationLevel:'S1',city:'Bandung',bio:'Tertarik mempelajari pengembangan antarmuka.'});
   assert.equal(saved.nickname,'Andi');assert.equal(saved.avatarColor,'teal');assert.equal(api.hasAccess('system-analyst'),true);assert.equal(api.getActive().id,attempt.id);
-  assert.equal(saved.institution,'Universitas Contoh');assert.equal(saved.educationLevel,'S1');assert.equal(saved.bio,'Tertarik pada analisis kebutuhan pengguna.');
+  assert.equal(saved.institution,'Universitas Contoh');assert.equal(saved.educationLevel,'S1');assert.equal(saved.bio,'Tertarik mempelajari pengembangan antarmuka.');
   assert.equal(api.state().orders[0].userEmail,'andi.baru@example.com');assert.equal(api.state().attempts[0].owner,'andi.baru@example.com');
-  api.logout();api.login('Andi Lama','andi.baru@example.com');assert.equal(api.state().user.name,'Andi Saputra');assert.equal(api.state().user.interest,'system-analyst');assert.equal(api.state().user.city,'Bandung');assert.equal(api.state().user.major,'Sistem Informasi');assert.equal(api.getActive().id,attempt.id);
+  api.logout();api.login('Andi Lama','andi.baru@example.com');assert.equal(api.state().user.name,'Andi Saputra');assert.equal(api.state().user.interest,'frontend-developer');assert.equal(api.state().user.city,'Bandung');assert.equal(api.state().user.major,'Sistem Informasi');assert.equal(api.getActive().id,attempt.id);
   assert.throws(()=>api.updateProfile({name:'Andi Saputra',email:'andi.baru@example.com',nickname:'Andi',interest:'system-analyst',avatarColor:'teal',bio:'x'.repeat(241)}),/Perkenalan singkat maksimal 240/);
   assert.throws(()=>api.updateProfile({name:'A',email:'invalid',nickname:'',interest:'system-analyst',avatarColor:'navy'}),/Nama lengkap/);
 });

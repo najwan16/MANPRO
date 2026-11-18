@@ -1,0 +1,7 @@
+import { A, ico } from "../components/ui.js";
+import { esc } from "../utils/helpers.js";
+
+export function SchedulePage(sessions = null) {
+  if (!sessions) return `<section class="container page-pad"><div class="admin-loading">Memuat jadwalmu…</div></section>`;
+  return `<section class="container page-pad schedule-page"><div class="eyebrow">JADWAL PROGRAM</div><h1 class="page-title">Sesi yang perlu kamu ikuti.</h1><p class="page-intro">Jadwal ini hanya menampilkan sesi dari batch yang sudah disetujui admin. Instansi partner tidak mengakses halaman ini.</p>${sessions.length ? `<div class="schedule-list">${sessions.map((session) => `<article class="content-panel schedule-card"><div class="schedule-date"><b>${esc(session.session_date || session.date || "-")}</b><span>${esc(session.start_time || session.time || "")}</span></div><div class="schedule-main"><span class="pill pill-blue">${esc(session.mode || "Online")}</span><h2>${esc(session.title)}</h2><p>${esc(session.batch?.name || "Batch program")}</p>${session.meeting_url ? `<a class="btn btn-light btn-sm" href="${esc(session.meeting_url)}" target="_blank" rel="noreferrer">Buka ruang sesi ${ico("arrow")}</a>` : `<small>Link sesi akan dibagikan oleh tim SiMagang.</small>`}</div></article>`).join("")}</div>` : `<div class="content-panel empty-state">${ico("calendar")}<h2>Belum ada jadwal</h2><p>Jadwal akan muncul setelah pendaftaran batch kamu disetujui admin.</p>${A("explore", "Jelajahi program", "primary")}</div>`}</section>`;
+}

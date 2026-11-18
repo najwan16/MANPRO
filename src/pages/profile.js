@@ -1,11 +1,12 @@
 import { api } from "../services/index.js";
 import { ico } from "../components/ui.js";
 import { esc, initials, displayName, avatarTone } from "../utils/helpers.js";
-import { simulations } from "../data/catalog.js";
+import { getEnabledSimulations } from "../data/catalog.js";
 
 export function ProfilePage() {
   const user = api.state().user;
   if (!user) return `<section class="container page-pad empty-state"><h2>Masuk terlebih dahulu</h2></section>`;
+  const simulations = getEnabledSimulations();
 
   const education = [user.educationLevel, user.major, user.institution]
     .filter(Boolean)

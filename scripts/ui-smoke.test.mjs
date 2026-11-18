@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mockApi as api } from "../src/services/mockAdapter.js";
-import { simulations, getSimulationTasks, getSimulation, hydrateCatalog } from "../src/data/catalog.js";
+import { simulations, getEnabledSimulations, getSimulationTasks, getSimulation, hydrateCatalog } from "../src/data/catalog.js";
 import { HomePage, productCard } from "../src/pages/home.js";
 import { DetailPage } from "../src/pages/detail.js";
 import { WorkspacePage } from "../src/pages/workspace.js";
@@ -31,13 +31,13 @@ const validAnswers = (task) => Object.fromEntries(task.fields.map((field) => {
 test("landing, catalog cards, and details render for every available role", () => {
   api.reset();
   assert.match(HomePage(), /Kenali pekerjaan/);
-  for (const simulation of simulations.filter(item => item.projectType !== 'group')) {
+  for (const simulation of getEnabledSimulations()) {
     const card = productCard(simulation);
     assert.match(card, new RegExp(simulation.role.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
     assert.match(card, /Tersedia/);
     const detail = DetailPage(simulation.id);
     assert.match(detail, new RegExp(simulation.role.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-    assert.match(detail, /Aktifkan Akses/);
+    assert.match(detail, /Pilih Batch &amp;?Daftar|Pilih Batch & Daftar/);
     assert.equal((detail.match(/class="syllabus-item simulation-task-item"/g) || []).length, getSimulationTasks(simulation).length);
   }
   api.reset();

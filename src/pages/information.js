@@ -19,7 +19,7 @@ export function InformationPage(kind) {
       items: [
         ["Bagaimana memulai?", "Buka Eksplorasi, pilih simulasi, baca rincian proyek, lalu aktifkan akses untuk mengikuti tahapan bersama mentor."],
         ["Bagaimana menyimpan progres?", "Daftar dengan identitas demo, konfirmasi akses simulasi, lalu kerjakan tugas secara berurutan."],
-        ["Apakah pembelian demo menagih uang?", "Tidak. Konfirmasi pembelian pada versi ini hanya mengaktifkan akses simulasi di browser."],
+        ["Apakah pendaftaran menagih uang?", "Tidak. Pendaftaran workshop pada versi ini gratis dan mengaktifkan program di browser."],
         ["Di mana hasil saya?", "Buka Progres Saya. Setelah semua tugas selesai, laporan kinerja dan portofolio dapat diakses."],
       ],
     },

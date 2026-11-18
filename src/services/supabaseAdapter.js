@@ -228,6 +228,81 @@ export const supabaseAdapter = {
       groupId: entitlement.group_id,
     }));
   },
+  async registerForWorkshop(simulationId, batchId) {
+    const { data, error } = await requireSupabase().rpc('register_for_workshop', {
+      p_simulation_id: simulationId,
+      p_batch_id: batchId,
+    });
+    if (error) throw error;
+    return data;
+  },
+  async getWorkshopRegistrations() {
+    const { data, error } = await requireSupabase().rpc('admin_list_workshop_registrations');
+    if (error) throw error;
+    return data || [];
+  },
+  async reviewWorkshopRegistration(registrationId, decision, reason = '') {
+    const { data, error } = await requireSupabase().rpc('admin_review_workshop_registration', {
+      p_registration_id: registrationId, p_decision: decision, p_reason: reason || null,
+    });
+    if (error) throw error;
+    return data;
+  },
+  async recordWorkshopAttendance(sessionId, userId, status, note = '') {
+    const { data, error } = await requireSupabase().rpc('mentor_record_workshop_attendance', {
+      p_session_id: sessionId, p_user_id: userId, p_status: status, p_note: note || null,
+    });
+    if (error) throw error;
+    return data;
+  },
+  async getWorkshopRoster() {
+    const { data, error } = await requireSupabase().rpc('mentor_list_workshop_roster');
+    if (error) throw error;
+    return data || [];
+  },
+  async getWorkshopBatches() {
+    const { data, error } = await requireSupabase().from('workshop_batches')
+      .select('id,simulation_id,name,start_date,end_date,capacity,group_required,status,workshop_sessions(id,batch_id,title,session_date,start_time,mode,meeting_url,mentor_user_id)')
+      .order('start_date', { ascending: true });
+    if (error) throw error;
+    return data || [];
+  },
+  async getMyWorkshopSchedule() {
+    const { data, error } = await requireSupabase().from('workshop_sessions')
+      .select('id,batch_id,title,session_date,start_time,mode,meeting_url,workshop_batches!inner(name,simulation_id,start_date,end_date)')
+      .order('session_date', { ascending: true }).order('start_time', { ascending: true });
+    if (error) throw error;
+    return (data || []).map((session) => ({ ...session, batch: session.workshop_batches }));
+  },
+  async saveWorkshopBatch(values) {
+    const { data, error } = await requireSupabase().rpc('admin_save_workshop_batch', {
+      p_id: values.id, p_simulation_id: values.simulationId, p_name: values.name,
+      p_start_date: values.startDate, p_end_date: values.endDate, p_capacity: Number(values.capacity),
+      p_group_required: Boolean(values.groupRequired), p_status: values.status || 'open',
+    });
+    if (error) throw error;
+    return data;
+  },
+  async saveWorkshopSession(values) {
+    const { data, error } = await requireSupabase().rpc('admin_save_workshop_session', {
+      p_id: values.id, p_batch_id: values.batchId, p_title: values.title,
+      p_session_date: values.sessionDate, p_start_time: values.startTime,
+      p_mode: values.mode || 'Online', p_meeting_url: values.meetingUrl || null,
+      p_mentor_user_id: values.mentorUserId || null,
+    });
+    if (error) throw error;
+    return data;
+  },
+  async getBatchReports() {
+    const { data, error } = await requireSupabase().rpc('admin_list_batch_reports');
+    if (error) throw error;
+    return data || [];
+  },
+  async generateBatchReport(batchId) {
+    const { data, error } = await requireSupabase().rpc('admin_generate_batch_report', { p_batch_id: batchId });
+    if (error) throw error;
+    return data;
+  },
   async saveUserState(state, userId = authenticatedUserId) {
     if (!userId) throw new Error("Sesi Supabase tidak terhubung.");
     const { error } = await requireSupabase().rpc("sync_my_simulation_state", { p_state: state });

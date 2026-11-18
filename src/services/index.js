@@ -9,13 +9,20 @@ export const isDemo = !isSupabase;
 export const authApi = isSupabase ? supabaseAdapter : {};
 
 const persistedMutations = new Set([
-  "login", "updateProfile", "checkout", "startAttempt", "newAttempt", "restartAttempt",
+  "login", "updateProfile", "checkout", "registerForProgram", "startAttempt", "newAttempt", "restartAttempt",
   "saveDraft", "submitTask", "startTaskTimer", "pauseTaskTimer", "saveFreeDraft", "restartFree",
   "submitFree", "expireFreeTask",
 ]);
 
 const supabaseApi = {
   ...mockApi,
+  async registerForProgram(simulationId, batchId) {
+    if (!readState().user) throw new Error("Masuk terlebih dahulu untuk mendaftar.");
+    const registration = await supabaseAdapter.registerForWorkshop(simulationId, batchId);
+    // Keep the existing synchronous renderer in step with the normalized rows.
+    const localRegistration = mockApi.registerForProgram.call(this, simulationId, batchId);
+    return { ...localRegistration, id: registration?.id || localRegistration.id };
+  },
   getGroupForSimulation(simulationId) {
     return (readState().groups || []).find(group => group.simulationId === simulationId) || null;
   },

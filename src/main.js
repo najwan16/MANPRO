@@ -34,6 +34,9 @@ import { MentorReviewsPage } from "./pages/mentorReviews.js";
 import { AdminMentorsPage } from './pages/adminMentors.js';
 import { MentoringPage } from './pages/mentoring.js';
 import { ChatPage } from './pages/chat.js';
+import { AdminWorkshopsPage } from './pages/adminWorkshops.js';
+import { SchedulePage } from './pages/schedule.js';
+import { MentorSchedulePage } from './pages/mentorSchedule.js';
 
 const app = document.getElementById("app");
 const catalogFilters = { search: "", category: "all", company: "all", projectType: "all" };
@@ -57,6 +60,18 @@ let adminMentors = null;
 let adminMentorsLoading = false;
 let adminMentorsError = '';
 let adminCatalog = null;
+let adminWorkshopRows = null;
+let adminWorkshopBatches = null;
+let adminBatchReports = null;
+let adminWorkshopMentors = null;
+let adminWorkshopLoading = false;
+let adminWorkshopError = '';
+let workshopSchedule = null;
+let workshopScheduleLoading = false;
+let workshopScheduleError = '';
+let mentorWorkshopRoster = null;
+let mentorWorkshopRosterLoading = false;
+let mentorWorkshopRosterError = '';
 let adminCatalogLoading = false;
 let mentorReviews = null;
 let mentorReviewsLoading = false;
@@ -397,7 +412,7 @@ function render(scroll = false) {
   }
   const s = api.state();
   const signedDashboard = name === "dashboard" && !!s.user;
-  const protectedRoutes = ["dashboard", "checkout", "welcome", "workspace", "report", "portfolio", "certificate", "profile", "restart", "admin", "admin-mentors", "group", "mentoring", "mentor", "mentor-reviews", "chat"];
+  const protectedRoutes = ["dashboard", "checkout", "welcome", "workspace", "report", "portfolio", "certificate", "profile", "restart", "schedule", "admin", "admin-mentors", "admin-workshops", "mentor-schedule", "group", "mentoring", "mentor", "mentor-reviews", "chat"];
 
   if (name === "free" && id === "start") {
     const simulationId = subId || "system-analyst";
@@ -415,7 +430,7 @@ function render(scroll = false) {
     go("auth");
     return;
   }
-  if (["admin", "admin-mentors"].includes(name) && s.user && !adminAccess) {
+  if (["admin", "admin-mentors", "admin-workshops"].includes(name) && s.user && !adminAccess) {
     go("dashboard");
     toast(isSupabase ? "Akun ini belum memiliki akses admin." : "Ruang admin hanya tersedia melalui autentikasi Supabase.");
     return;
@@ -426,6 +441,7 @@ function render(scroll = false) {
     return;
   }
   if (name === 'mentor' && s.user && !mentorAccess) { go('dashboard'); toast('Akun ini belum memiliki penugasan mentor.'); return; }
+  if (name === 'mentor-schedule' && s.user && !mentorAccess && !adminAccess) { go('dashboard'); toast('Jadwal mentor hanya tersedia untuk mentor.'); return; }
   if (name === 'mentor-reviews' && s.user && !mentorAccess) { go('dashboard'); toast('Ruang penilaian hanya tersedia untuk mentor.'); return; }
   if (name === "checkout" && s.user && api.hasAccess(id || "system-analyst")) {
     const simulation = getSimulation(id || "system-analyst");
@@ -523,6 +539,24 @@ function render(scroll = false) {
           .catch(error => { mentoringError = error.message; }).finally(() => { mentoringLoading = false; });
       }
       break;
+    case "schedule":
+      view = workshopScheduleError ? `<section class="container page-pad empty-state"><h1>Jadwal belum dapat dibuka</h1><p>${esc(workshopScheduleError)}</p></section>` : SchedulePage(workshopSchedule);
+      if (!workshopSchedule && !workshopScheduleLoading && !workshopScheduleError) {
+        workshopScheduleLoading = true;
+        api.getMyWorkshopSchedule().then((data) => { workshopSchedule = data; if (route().split("/")[0] === "schedule") render(); })
+          .catch((error) => { workshopScheduleError = error.message; if (route().split("/")[0] === "schedule") render(); })
+          .finally(() => { workshopScheduleLoading = false; });
+      }
+      break;
+    case "mentor-schedule":
+      view = mentorWorkshopRosterError ? `<section class="container page-pad empty-state"><h1>Roster belum dapat dibuka</h1><p>${esc(mentorWorkshopRosterError)}</p></section>` : MentorSchedulePage(mentorWorkshopRoster);
+      if (!mentorWorkshopRoster && !mentorWorkshopRosterLoading && !mentorWorkshopRosterError) {
+        mentorWorkshopRosterLoading = true;
+        authApi.getWorkshopRoster().then((data) => { mentorWorkshopRoster = data; if (route().split("/")[0] === "mentor-schedule") render(); })
+          .catch((error) => { mentorWorkshopRosterError = error.message; if (route().split("/")[0] === "mentor-schedule") render(); })
+          .finally(() => { mentorWorkshopRosterLoading = false; });
+      }
+      break;
     case "free":
       view = FreePage(id || "system-analyst");
       break;
@@ -561,6 +595,15 @@ function render(scroll = false) {
           console.error("Admin catalog load failed:", error);
           toast(error.message || "Katalog admin gagal dimuat.");
         }).finally(() => { adminCatalogLoading = false; });
+      }
+      break;
+    case "admin-workshops":
+      view = adminWorkshopError ? `<section class="container page-pad empty-state"><h1>Operasional workshop belum dapat dibuka</h1><p>${esc(adminWorkshopError)}</p></section>` : AdminWorkshopsPage(adminWorkshopRows ? { rows: adminWorkshopRows, batches: adminWorkshopBatches || [], reports: adminBatchReports || [], mentors: adminWorkshopMentors || [] } : null);
+      if (!adminWorkshopRows && !adminWorkshopLoading && !adminWorkshopError) {
+        adminWorkshopLoading = true;
+        Promise.all([authApi.getWorkshopRegistrations(), authApi.getWorkshopBatches(), authApi.getBatchReports(), authApi.getMentorsAndAssignments()]).then(([rows, batches, reports, mentorData]) => { adminWorkshopRows = rows; adminWorkshopBatches = batches; adminBatchReports = reports; adminWorkshopMentors = mentorData?.mentors || []; if (route().split("/")[0] === "admin-workshops") render(); })
+          .catch((error) => { adminWorkshopError = error.message; if (route().split("/")[0] === "admin-workshops") render(); })
+          .finally(() => { adminWorkshopLoading = false; });
       }
       break;
     case "mentor-reviews":
@@ -788,6 +831,7 @@ document.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
       const form = e.target;
+      const values = new FormData(form);
       if (!api.state().user) {
         setPending(`checkout/${form.dataset.simulation}`);
         navigate("auth");
@@ -796,12 +840,12 @@ document.addEventListener("submit", async (e) => {
       }
       const simulation = getSimulation(form.dataset.simulation);
       const firstTask = getSimulationTasks(simulation)[0];
-      if (!firstTask) throw new Error("Soal simulasi belum tersedia. Admin perlu memeriksa dan menyimpan task terlebih dahulu.");
-      api.checkout(form.dataset.simulation, String(new FormData(form).get("method")));
-      if (projectType(simulation) === "group") { await api.flushState(); location.hash = `#/group/${simulation.id}`; return; }
+      if (!firstTask) throw new Error("Program belum memiliki task. Admin perlu memeriksa dan menyimpan task terlebih dahulu.");
+      if (api.registerForProgram) await api.registerForProgram(form.dataset.simulation, values.get("batchId"));
+      else api.checkout(form.dataset.simulation, "registration");
       await api.flushState();
-      location.hash = `#/progress`;
-      toast('Akses simulasi aktif. Pelajari pengenalan sambil menunggu penempatan mentor.');
+      location.hash = `#/detail/${simulation.id}`;
+      toast("Pendaftaran berhasil dikirim. Tunggu verifikasi admin sebelum memulai program.");
     } catch (error) {
       toast(error.message || "Akses simulasi gagal diaktifkan.");
     }
@@ -951,6 +995,27 @@ document.addEventListener("click", async (e) => {
   const action = t.dataset.act;
 
   switch (action) {
+    case "download-batch-report": {
+      const report = (adminBatchReports || []).find((item) => item.id === t.dataset.reportId);
+      if (!report) { toast("Laporan tidak ditemukan."); break; }
+      const summary = report.summary || {};
+      const participants = summary.participants || [];
+      const header = ["Nama", "Email", "Submission", "Selesai", "Skor rata-rata", "Kehadiran"];
+      const csv = [header, ...participants.map((row) => [row.name, row.email, row.submissions, row.completed ? "Ya" : "Belum", row.averageScore ?? "", row.attendance])]
+        .map((line) => line.map((value) => `"${String(value ?? "").replaceAll('"', '""')}"`).join(",")).join("\n");
+      downloadText(`simagang-${summary.batch?.id || "batch"}-report.csv`, csv, "text/csv;charset=utf-8");
+      break;
+    }
+    case "admin-review-registration":
+      try {
+        const decision = t.dataset.decision;
+        const reason = decision === "rejected" ? window.prompt("Alasan penolakan (opsional):", "") || "" : "";
+        await authApi.reviewWorkshopRegistration(t.dataset.registrationId, decision, reason);
+        adminWorkshopRows = await authApi.getWorkshopRegistrations();
+        render(false);
+        toast(decision === "approved" ? "Peserta disetujui dan akses dibuka." : "Pendaftaran peserta ditolak.");
+      } catch (error) { toast(error.message || "Pendaftaran gagal diproses."); }
+      break;
     case "group-tab": {
       const tab = t.dataset.tab;
       document.querySelectorAll('[data-group-panel]').forEach(panel => { panel.hidden = panel.dataset.groupPanel !== tab; });
@@ -1322,6 +1387,18 @@ document.addEventListener("click", async (e) => {
 });
 
 document.addEventListener("submit", async (e) => {
+  if (e.target.matches(".mentor-attendance-form")) {
+    e.preventDefault();
+    const form = e.target;
+    try {
+      const values = new FormData(form);
+      await authApi.recordWorkshopAttendance(form.dataset.sessionId, form.dataset.userId, values.get("status"), values.get("note"));
+      mentorWorkshopRoster = await authApi.getWorkshopRoster();
+      render(false);
+      toast("Absensi peserta berhasil disimpan.");
+    } catch (error) { toast(error.message || "Absensi gagal disimpan."); }
+    return;
+  }
   if (e.target.matches(".mentor-review-form")) {
     e.preventDefault();
     const form = e.target;
@@ -1348,6 +1425,46 @@ document.addEventListener("submit", async (e) => {
       render();
       toast(isSupabase ? "Perusahaan disimpan ke Supabase." : "Perusahaan disimpan di penyimpanan demo browser ini.");
     } catch (error) { toast(error.message || "Perusahaan gagal disimpan."); }
+    return;
+  }
+  if (e.target.id === "admin-workshop-batch-form") {
+    e.preventDefault();
+    try {
+      const values = new FormData(e.target);
+      await authApi.saveWorkshopBatch({
+        id: String(values.get("id")).trim(), simulationId: String(values.get("simulationId")),
+        name: String(values.get("name")).trim(), startDate: values.get("startDate"), endDate: values.get("endDate"),
+        capacity: values.get("capacity"), groupRequired: values.get("groupRequired") === "on", status: String(values.get("status")),
+      });
+      adminWorkshopBatches = await authApi.getWorkshopBatches();
+      render(false);
+      toast("Batch workshop berhasil disimpan.");
+    } catch (error) { toast(error.message || "Batch gagal disimpan."); }
+    return;
+  }
+  if (e.target.id === "admin-workshop-session-form") {
+    e.preventDefault();
+    try {
+      const values = new FormData(e.target);
+      await authApi.saveWorkshopSession({
+        id: String(values.get("id")).trim(), batchId: String(values.get("batchId")), title: String(values.get("title")).trim(),
+        sessionDate: values.get("sessionDate"), startTime: values.get("startTime"), mode: String(values.get("mode")).trim(), meetingUrl: String(values.get("meetingUrl") || "").trim(), mentorUserId: String(values.get("mentorUserId") || "").trim() || null,
+      });
+      adminWorkshopBatches = await authApi.getWorkshopBatches();
+      render(false);
+      toast("Sesi workshop berhasil disimpan.");
+    } catch (error) { toast(error.message || "Sesi gagal disimpan."); }
+    return;
+  }
+  if (e.target.id === "admin-batch-report-form") {
+    e.preventDefault();
+    try {
+      const values = new FormData(e.target);
+      await authApi.generateBatchReport(String(values.get("batchId")));
+      adminBatchReports = await authApi.getBatchReports();
+      render(false);
+      toast("Laporan batch berhasil dibuat dan siap diunduh.");
+    } catch (error) { toast(error.message || "Laporan batch gagal dibuat."); }
     return;
   }
   if (e.target.id === "admin-simulation-form") {
