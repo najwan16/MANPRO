@@ -1,0 +1,7 @@
+unit: admin-operations
+commit: false
+candidate_splits:
+  - id: src/pages/admin.js:1
+    drivers: [concern_split, lifecycle_split]
+    rationale: "Catalog authoring, task authoring, publication validation, and workshop operations have separate lifecycles and can become independently testable units."
+    source_slice: {file: src/pages/admin.js, lines: [1, 260]}

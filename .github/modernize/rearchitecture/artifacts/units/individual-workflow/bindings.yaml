@@ -1,0 +1,9 @@
+unit: individual-workflow
+bindings:
+  - type: route-declaration
+    name: "#/checkout/:id, #/welcome, #/workspace/:id, #/report/:id, #/portfolio/:id, #/certificate/:id"
+    source_loc: src/main.js:546
+    target: "CheckoutPage, WorkspacePage, ReportPage, PortfolioPage, CertificatePage"
+    must_appear_in_target: true
+    notes: "Workflow route family."
+runtime_config: []

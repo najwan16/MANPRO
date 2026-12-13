@@ -1,0 +1,26 @@
+unit: admin-operations
+side_effects:
+  - source_loc: src/pages/admin.js:1
+    effect: "Create/update/delete simulation catalog and task definitions through admin adapter/RPC."
+    must_preserve: true
+  - source_loc: src/main.js:619
+    effect: "Manage workshop registrations, batches, sessions, and partner reports."
+    must_preserve: true
+branches:
+  - source_loc: src/main.js:602
+    condition: "Admin route requested without admin access."
+    behavior: "Do not render admin controls and redirect or show access feedback."
+    must_preserve: true
+error_paths:
+  - source_loc: src/pages/admin.js:1
+    trigger: "Malformed task definition or invalid publication configuration."
+    outcome: "Reject save and show validation errors."
+    contract: "Invalid catalog/task data must not be published."
+    must_preserve: true
+concurrency:
+  model: async
+  tx_boundary:
+    source_loc: supabase/migrations/202610260001_admin_console.sql:65
+    scope: "Admin simulation and task save operation."
+    isolation: "PostgreSQL security-definer function"
+    must_preserve: true

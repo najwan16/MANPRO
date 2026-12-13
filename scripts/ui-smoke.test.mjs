@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mockApi as api } from "../src/services/mockAdapter.js";
-import { simulations, getEnabledSimulations, getSimulationTasks, getSimulation, hydrateCatalog } from "../src/data/catalog.js";
+import { simulations, getEnabledSimulations, getSimulationTasks, getSimulation, hydrateCatalog, isSimulationEnabled } from "../src/data/catalog.js";
 import { HomePage, productCard } from "../src/pages/home.js";
 import { DetailPage } from "../src/pages/detail.js";
 import { WorkspacePage } from "../src/pages/workspace.js";
 import { ProgressPage } from "../src/pages/progress.js";
 import { ReportPage } from "../src/pages/report.js";
+import { tasks as systemAnalystTasks } from "../src/data/systemAnalyst.js";
 
 class LocalStorageStub {
   values = new Map();
@@ -17,6 +18,12 @@ class LocalStorageStub {
 }
 
 globalThis.localStorage = new LocalStorageStub();
+
+test("enabled catalog keeps the System Analyst journey discoverable", () => {
+  assert.equal(isSimulationEnabled("system-analyst"), true);
+  assert.ok(getEnabledSimulations().some((simulation) => simulation.id === "system-analyst"));
+  assert.equal(systemAnalystTasks.length, 3);
+});
 
 const validAnswers = (task) => Object.fromEntries(task.fields.map((field) => {
   if (field.id === 'html') return [field.id, '<main><h1>RuangKita</h1><form id="cari"><label for="kapasitas">Kapasitas</label><input id="kapasitas" type="number"><button type="submit">Cari ruang</button></form><div id="hasil"></div></main>'];

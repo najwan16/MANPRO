@@ -1,0 +1,29 @@
+flows:
+  - name: demo-user-session
+    medium: database
+    key: "simagang:v3:demo.user"
+    writer:
+      unit: auth-public
+      source_loc: src/services/mockAdapter.js:1
+    reader:
+      unit: discovery-participant
+      source_loc: src/services/index.js:193
+    pairing: matched
+    must_preserve: true
+    must_confirm: null
+    verification_hint: "Register or sign in in demo mode, reload, and confirm the same profile gates protected routes."
+    notes: "The browser state is shared across route units through the service facade."
+  - name: supabase-auth-session
+    medium: framework-context
+    key: "supabase.auth.getSession()"
+    writer:
+      unit: auth-public
+      source_loc: src/services/index.js:100
+    reader:
+      unit: mentoring
+      source_loc: src/main.js:108
+    pairing: matched
+    must_preserve: true
+    must_confirm: null
+    verification_hint: "Use two authenticated development users and verify role-scoped mentor routes after refresh."
+    notes: "Live pairing exists in source but requires a configured Supabase project for runtime confirmation."

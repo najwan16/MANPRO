@@ -1,0 +1,15 @@
+unit: mentoring
+bindings:
+  - type: route-declaration
+    name: "#/mentoring, #/mentor, #/chat, #/mentor-reviews, #/schedule, #/mentor-schedule"
+    source_loc: src/main.js:521
+    target: "MentoringPage, ChatPage, MentorReviewsPage, SchedulePage, MentorSchedulePage"
+    must_appear_in_target: true
+    notes: "Mentor/participant communication and workshop views."
+runtime_config:
+  - key: Supabase realtime subscriptions
+    source_loc: src/main.js:108
+    source: code
+    default_value: "disabled in demo mode"
+    must_appear_in_target: true
+    notes: "Refreshes mentoring and app data for authenticated Supabase users."

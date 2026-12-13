@@ -1,0 +1,111 @@
+units:
+  - name: auth-public
+    trigger: page
+    trigger_detail: "#/auth, #/register, logout and session bootstrap"
+    source_anchors:
+      - path: src/pages/auth.js
+        line: 1
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs:
+      - module: application-router-state
+        used_fields: [route, render, api]
+      - module: browser-state
+        used_fields: [readState, writeState, updateState, STORAGE_KEY]
+      - module: service-facade
+        used_fields: [api, authApi, isSupabase, isDemo]
+  - name: discovery-participant
+    trigger: page
+    trigger_detail: "#/home, #/explore, #/detail/:id, #/free, #/dashboard, #/progress"
+    source_anchors:
+      - path: src/pages/explore.js
+        line: 1
+      - path: src/pages/free.js
+        line: 1
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: auth-public
+        via: "api.state()"
+    shared_refs:
+      - module: application-router-state
+        used_fields: [route, render, api]
+      - module: browser-state
+        used_fields: [readState, updateState]
+      - module: service-facade
+        used_fields: [api, isSupabase, isDemo]
+  - name: individual-workflow
+    trigger: page
+    trigger_detail: "#/checkout/:id, #/welcome, #/workspace/:id, #/report/:id, #/portfolio/:id, #/certificate/:id"
+    source_anchors:
+      - path: src/pages/workspace.js
+        line: 1
+      - path: src/assessment/rubricEngine.js
+        line: 1
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: discovery-participant
+        via: "simulation catalog and entitlement state"
+    shared_refs:
+      - module: application-router-state
+        used_fields: [route, render, api]
+      - module: service-facade
+        used_fields: [api, authApi, isSupabase, isDemo]
+  - name: group-collaboration
+    trigger: page
+    trigger_detail: "#/group/:id and group actions"
+    source_anchors:
+      - path: src/pages/group.js
+        line: 1
+      - path: src/services/groupAdapter.js
+        line: 1
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: individual-workflow
+        via: "attempts, task definitions, progress"
+    shared_refs:
+      - module: application-router-state
+        used_fields: [route, render, api]
+      - module: browser-state
+        used_fields: [readState, updateState]
+      - module: service-facade
+        used_fields: [api, authApi, isSupabase, isDemo]
+  - name: mentoring
+    trigger: page
+    trigger_detail: "#/mentoring, #/mentor, #/chat, #/mentor-reviews, #/schedule, #/mentor-schedule"
+    source_anchors:
+      - path: src/pages/mentoring.js
+        line: 1
+      - path: src/pages/mentorReviews.js
+        line: 1
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: auth-public
+        via: "authenticated user and role access"
+    shared_refs:
+      - module: application-router-state
+        used_fields: [route, render, api, mentoringData]
+      - module: service-facade
+        used_fields: [api, authApi, isSupabase]
+  - name: admin-operations
+    trigger: page
+    trigger_detail: "#/admin, #/admin-mentors, #/admin-workshops, #/admin-chat"
+    source_anchors:
+      - path: src/pages/admin.js
+        line: 1
+      - path: src/pages/adminMentors.js
+        line: 1
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: auth-public
+        via: "admin access and authenticated session"
+    shared_refs:
+      - module: application-router-state
+        used_fields: [route, render, api]
+      - module: service-facade
+        used_fields: [api, authApi, isSupabase]

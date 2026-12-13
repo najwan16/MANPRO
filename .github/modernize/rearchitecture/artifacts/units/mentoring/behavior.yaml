@@ -1,0 +1,26 @@
+unit: mentoring
+side_effects:
+  - source_loc: src/main.js:108
+    effect: "Subscribe to mentoring/realtime updates and refresh visible views."
+    must_preserve: true
+  - source_loc: src/pages/mentorReviews.js:1
+    effect: "Persist mentor review, feedback, and completion decisions through the service boundary."
+    must_preserve: true
+branches:
+  - source_loc: src/main.js:440
+    condition: "Mentor route requested without mentor/admin access."
+    behavior: "Redirect to dashboard and show access feedback."
+    must_preserve: true
+error_paths:
+  - source_loc: src/main.js:521
+    trigger: "Mentoring data load/realtime refresh fails."
+    outcome: "Render an explicit unavailable/error state."
+    contract: "No access expansion or fabricated mentor data."
+    must_preserve: true
+concurrency:
+  model: async
+  tx_boundary:
+    source_loc: supabase/migrations/202611160003_mentoring.sql:53
+    scope: "Mentor assignment, request, message, and review RPC operations."
+    isolation: "PostgreSQL security-definer function"
+    must_preserve: true

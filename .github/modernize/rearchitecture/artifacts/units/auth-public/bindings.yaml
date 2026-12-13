@@ -1,0 +1,21 @@
+unit: auth-public
+bindings:
+  - type: route-declaration
+    name: "#/auth and #/register"
+    source_loc: src/main.js:587
+    target: AuthPage
+    must_appear_in_target: true
+    notes: "Hash router dispatches auth pages."
+runtime_config:
+  - key: VITE_APP_MODE
+    source_loc: src/services/index.js:6
+    source: env
+    default_value: "demo when not equal to supabase"
+    must_appear_in_target: true
+    notes: "Selects demo or Supabase service facade."
+  - key: VITE_SUPABASE_URL
+    source_loc: src/services/supabaseClient.js:5
+    source: env
+    default_value: "empty"
+    must_appear_in_target: true
+    notes: "Required for Supabase client creation."

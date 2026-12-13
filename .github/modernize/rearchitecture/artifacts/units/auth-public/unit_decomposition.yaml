@@ -1,0 +1,7 @@
+unit: auth-public
+commit: false
+candidate_splits:
+  - id: src/services/index.js:1
+    drivers: [protocol_split, data_ownership_split]
+    rationale: "Demo identity and Supabase identity have different persistence and trust boundaries; a future split could isolate them while retaining one page-facing facade."
+    source_slice: {file: src/services/index.js, lines: [1, 193]}

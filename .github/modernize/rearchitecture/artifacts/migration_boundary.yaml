@@ -1,0 +1,29 @@
+user_intent:
+  raw_request: "Audit and improve the existing SI Magang MVP without rebuilding it from scratch."
+  inferred_acceptance:
+    - "Preserve the current working demo and product concept."
+    - "Document actual feature and verification status before implementation."
+    - "Do not access production database or repository."
+  cleanup_required: false
+strategy: phased
+runtime_reachable:
+  - index.html
+  - src/main.js
+  - src/pages/
+  - src/components/
+  - src/services/
+  - src/data/
+  - src/assessment/
+  - src/utils/
+must_rewrite: []
+copy_as_is:
+  - path: src/
+    reason: "No implementation defect has been authorized or isolated in PART 01."
+legacy_allowed_to_remain:
+  - path: docs/DATABASE_SCHEMA.md
+    reason: "Historical proposed model is retained but must be labelled separately from migrations."
+defer_cleanup:
+  - "Refactor src/main.js only after route-level behavior is covered by regression tests."
+  - "Reduce build chunk size after functional baseline and screenshots are stable."
+full_rewrite_reason: null
+implementation_rule: "PART 01 is analysis-only; later implementation scope must be justified by a verified defect and must not be inferred from the complete source inventory."

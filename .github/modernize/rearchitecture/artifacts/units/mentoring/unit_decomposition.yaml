@@ -1,0 +1,7 @@
+unit: mentoring
+commit: false
+candidate_splits:
+  - id: src/pages/chat.js:1
+    drivers: [protocol_split, execution_model_split]
+    rationale: "Realtime chat refresh and request-based mentoring workflows have different transport and lifecycle behavior despite sharing role access."
+    source_slice: {file: src/pages/chat.js, lines: [1, 200]}

@@ -1,0 +1,7 @@
+unit: individual-workflow
+commit: false
+candidate_splits:
+  - id: src/assessment/rubricEngine.js:1
+    drivers: [concern_split, reuse_split]
+    rationale: "Scoring and eligibility are reusable domain computations that can be isolated from route rendering and persistence orchestration."
+    source_slice: {file: src/assessment/rubricEngine.js, lines: [1, 70]}

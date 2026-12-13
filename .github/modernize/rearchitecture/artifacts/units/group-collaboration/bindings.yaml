@@ -1,0 +1,9 @@
+unit: group-collaboration
+bindings:
+  - type: route-declaration
+    name: "#/group/:id"
+    source_loc: src/main.js:507
+    target: GroupPage
+    must_appear_in_target: true
+    notes: "Group workspace route."
+runtime_config: []

@@ -1,0 +1,23 @@
+unit: discovery-participant
+side_effects:
+  - source_loc: src/pages/free.js:1
+    effect: "Persist free-task answers/results and demo access state."
+    must_preserve: true
+branches:
+  - source_loc: src/main.js:496
+    condition: "Route is explore/detail/free/dashboard/progress."
+    behavior: "Render catalog or participant view and apply access/auth gates."
+    must_preserve: true
+error_paths:
+  - source_loc: src/main.js:411
+    trigger: "Catalog refresh or Supabase request fails."
+    outcome: "Keep current view and surface an error/refresh path."
+    contract: "No silent replacement of a paid/live backend state with demo state."
+    must_preserve: true
+concurrency:
+  model: async
+  tx_boundary:
+    source_loc: src/main.js:133
+    scope: "Refresh entitlements/catalog before rerendering participant routes."
+    isolation: "Service adapter operation"
+    must_preserve: true

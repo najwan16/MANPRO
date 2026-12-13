@@ -144,7 +144,9 @@ export let simulations = defaultSimulations;
 // MVP scope: publish the two finalized programs. Frontend is individual;
 // Backend is a role-based group project. Other simulations remain internal
 // until their content and operational flows are finalized.
-export const ENABLED_SIMULATION_IDS = new Set(["frontend-developer", "backend-api-team"]);
+// System Analyst is the original MVP journey and must remain discoverable in
+// both demo mode and the Supabase-backed catalog.
+export const ENABLED_SIMULATION_IDS = new Set(["system-analyst", "frontend-developer", "backend-api-team"]);
 export const getEnabledSimulations = () => simulations.filter((simulation) => ENABLED_SIMULATION_IDS.has(simulation.id));
 export const isSimulationEnabled = (id) => ENABLED_SIMULATION_IDS.has(id);
 
@@ -155,10 +157,11 @@ export function hydrateCatalog(companyRows, simulationRows, taskRows) {
   const mappedCompanies = (companyRows || []).map((row) => ({ ...row.definition, id: row.id, name: row.name }));
   if (!mappedCompanies.some((company) => company.id === frontendCompany.id)) mappedCompanies.unshift(frontendCompany);
   const mappedSimulations = simulationRows.map((row) => {
-    // The Frontend course is also shipped with the app because older Supabase
-    // seeds may contain only its id, price, and task foreign keys. Preserve
-    // the authored local metadata until the remote row has the full shape.
-    const definition = { ...(row.id === frontendCourse.id ? frontendCourse : {}), ...(row.definition || {}) };
+    // Authored local metadata is also shipped with the app because a Supabase
+    // row may contain only identifiers, prices, and foreign-key data after a
+    // partial migration or before the service-role catalog seed is run.
+    const authored = defaultSimulations.find((simulation) => simulation.id === row.id);
+    const definition = { ...(authored || {}), ...(row.id === frontendCourse.id ? frontendCourse : {}), ...(row.definition || {}) };
     const rowsForSimulation = (taskRows || []).filter((task) => task.simulation_id === row.id)
       .sort((a, b) => a.sequence - b.sequence)
       .map((task) => ({ ...task.definition, id: task.id }));

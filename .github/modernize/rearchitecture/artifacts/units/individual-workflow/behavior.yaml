@@ -1,0 +1,30 @@
+unit: individual-workflow
+side_effects:
+  - source_loc: src/assessment/rubricEngine.js:4
+    effect: "Calculate deterministic rubric assessment and completion/eligibility state."
+    must_preserve: true
+  - source_loc: src/utils/storage.js:4
+    effect: "Persist drafts, attempts, submissions, report inputs, and certificate-related state."
+    must_preserve: true
+branches:
+  - source_loc: src/main.js:581
+    condition: "Workspace/report/portfolio/certificate route is requested."
+    behavior: "Require appropriate access and render task/progress/result state."
+    must_preserve: true
+  - source_loc: src/assessment/rubricEngine.js:51
+    condition: "All required tasks submitted and score threshold/review gates are satisfied."
+    behavior: "Allow certificate eligibility; otherwise keep certificate unavailable."
+    must_preserve: true
+error_paths:
+  - source_loc: src/main.js:411
+    trigger: "Submission or persisted-state operation fails."
+    outcome: "Show error feedback and do not claim completion."
+    contract: "Submission must not be reported as accepted without a saved result."
+    must_preserve: true
+concurrency:
+  model: async
+  tx_boundary:
+    source_loc: src/services/index.js:193
+    scope: "Adapter submission/persistence operation and subsequent state refresh."
+    isolation: "Adapter-dependent"
+    must_preserve: true

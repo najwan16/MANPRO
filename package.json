@@ -9,6 +9,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "check": "node scripts/check.mjs",
     "demo": "vite --host 0.0.0.0 --port 4173",
+    "seed:supabase": "node scripts/seed-supabase-catalog.mjs",
     "test": "node --test scripts/*.test.mjs"
   },
   "devDependencies": {

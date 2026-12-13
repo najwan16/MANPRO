@@ -1,0 +1,33 @@
+contracts:
+  - name: supabase-client-mode
+    unit: global
+    type: sdk
+    stability: must_preserve
+    source_loc: src/services/supabaseClient.js:2
+    contract:
+      method: "createClient"
+      path: "VITE_SUPABASE_URL"
+      request: "VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY"
+      response: "Supabase client or configuration error"
+      error: "Supabase belum dikonfigurasi"
+      auth: "publishable anon key"
+    target_contract:
+      method: "requireSupabase() -> SupabaseClient"
+      notes: "Must fail explicitly when required public configuration is absent."
+    semantic_divergence: []
+  - name: demo-state-contract
+    unit: global
+    type: file
+    stability: frozen
+    source_loc: src/utils/storage.js:1
+    contract:
+      method: "readState/writeState/updateState"
+      path: "localStorage:simagang:v3:demo"
+      request: "JSON state with schemaVersion 3"
+      response: "Persisted demo application state"
+      error: "Malformed or incompatible state falls back to emptyState"
+      auth: "demo identity only"
+    target_contract:
+      method: "readState() -> DemoState and writeState(DemoState) -> DemoState"
+      notes: "Preserve schemaVersion guard and no-production-data boundary."
+    semantic_divergence: []

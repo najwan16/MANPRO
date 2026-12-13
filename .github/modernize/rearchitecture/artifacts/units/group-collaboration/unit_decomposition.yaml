@@ -1,0 +1,7 @@
+unit: group-collaboration
+commit: false
+candidate_splits:
+  - id: src/services/groupAdapter.js:28
+    drivers: [data_ownership_split, protocol_split]
+    rationale: "Local group persistence and Supabase group RPC operations have different ownership and protocol semantics but share a page contract."
+    source_slice: {file: src/services/groupAdapter.js, lines: [28, 220]}

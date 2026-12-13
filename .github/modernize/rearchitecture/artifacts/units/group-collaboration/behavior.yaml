@@ -1,0 +1,26 @@
+unit: group-collaboration
+side_effects:
+  - source_loc: src/services/groupAdapter.js:28
+    effect: "Create/join/leave/start project groups and persist role membership."
+    must_preserve: true
+  - source_loc: src/main.js:1062
+    effect: "Share or unshare artifacts visible to group members."
+    must_preserve: true
+branches:
+  - source_loc: src/data/projectModel.js:24
+    condition: "Group simulation definition has roles, capacities, shared tasks, and dependencies."
+    behavior: "Validate publication and apply role-scoped task/progress rules, including empty roles."
+    must_preserve: true
+error_paths:
+  - source_loc: src/services/groupAdapter.js:28
+    trigger: "Invite code, capacity, membership, or start rule is invalid."
+    outcome: "Reject the operation and keep group state unchanged."
+    contract: "Business-rule error is surfaced to the user."
+    must_preserve: true
+concurrency:
+  model: async
+  tx_boundary:
+    source_loc: supabase/migrations/202611160001_project_groups.sql:50
+    scope: "Group membership and role assignment RPC validation."
+    isolation: "PostgreSQL security-definer function"
+    must_preserve: true

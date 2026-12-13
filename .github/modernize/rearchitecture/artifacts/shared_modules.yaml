@@ -1,0 +1,52 @@
+modules:
+  - name: application-router-state
+    kind: store
+    source_loc: src/main.js:1
+    used_by_units: [auth-public, discovery-participant, individual-workflow, group-collaboration, mentoring, admin-operations]
+    fields:
+      - name: route
+        type: "function"
+      - name: render
+        type: "function"
+      - name: api
+        type: "service facade"
+      - name: mentoringData
+        type: "object|null"
+    god_class: true
+    split_candidate: true
+    migration_strategy: split
+    notes: "Composition root owns routing, rendering, event actions, refresh timers, and role state; split is advisory and deferred until behavior coverage exists."
+  - name: browser-state
+    kind: store
+    source_loc: src/utils/storage.js:1
+    used_by_units: [auth-public, discovery-participant, individual-workflow, group-collaboration]
+    fields:
+      - name: readState
+        type: "function"
+      - name: writeState
+        type: "function"
+      - name: updateState
+        type: "function"
+      - name: STORAGE_KEY
+        type: "string"
+    god_class: false
+    split_candidate: false
+    migration_strategy: copy
+    notes: "Shared demo persistence contract."
+  - name: service-facade
+    kind: config
+    source_loc: src/services/index.js:1
+    used_by_units: [auth-public, discovery-participant, individual-workflow, group-collaboration, mentoring, admin-operations]
+    fields:
+      - name: api
+        type: "service facade"
+      - name: authApi
+        type: "service facade"
+      - name: isSupabase
+        type: "boolean"
+      - name: isDemo
+        type: "boolean"
+    god_class: true
+    split_candidate: true
+    migration_strategy: wrap
+    notes: "The facade preserves one page-facing contract over demo and Supabase adapters."

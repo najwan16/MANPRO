@@ -1,0 +1,7 @@
+unit: discovery-participant
+commit: false
+candidate_splits:
+  - id: src/pages/free.js:1
+    drivers: [lifecycle_split, concern_split]
+    rationale: "The free challenge has a distinct answer timer, scoring lifecycle, and result view compared with catalog discovery; a split may reduce route coupling."
+    source_slice: {file: src/pages/free.js, lines: [1, 200]}

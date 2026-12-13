@@ -1,0 +1,9 @@
+unit: discovery-participant
+bindings:
+  - type: route-declaration
+    name: "#/home, #/explore, #/detail/:id, #/free, #/dashboard, #/progress"
+    source_loc: src/main.js:490
+    target: "HomePage, ExplorePage, DetailPage, FreePage, DashboardPage, ProgressPage"
+    must_appear_in_target: true
+    notes: "Hash routes are the public discovery and participant surface."
+runtime_config: []

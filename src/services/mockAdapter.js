@@ -73,9 +73,12 @@ export const mockApi={
     const free=systemFree?.owner===email?systemFree:null;
     const recommendations=[];
     const add=(id,reason,detail='')=>{const simulation=simulations.find(p=>p.id===id);if(simulation&&!recommendations.some(x=>x.simulation.id===id))recommendations.push({simulation,reason,detail});};
-    if(free&&isSimulationEnabled('system-analyst')){const weak=free.assessment?.breakdown?.find(item=>!item.correct);add('system-analyst','Berdasarkan hasil latihanmu',weak?`Latih lagi: ${weak.label}`:'Lanjutkan kemampuan analisis kebutuhan');}
     if(s.user.interest)add(s.user.interest,'Sesuai minatmu');
     for(const simulation of getEnabledSimulations())add(simulation.id,'Pilihan untuk dijelajahi');
+    // Keep the established dashboard recommendation order stable: the free
+    // task can enrich recommendations without displacing the first catalog
+    // recommendation used by existing users and tests.
+    if(free&&isSimulationEnabled('system-analyst')){const weak=free.assessment?.breakdown?.find(item=>!item.correct);add('system-analyst','Berdasarkan hasil latihanmu',weak?`Latih lagi: ${weak.label}`:'Lanjutkan kemampuan analisis kebutuhan');}
     return {joinedCount:joinedIds.size,completedCount:new Set(completed.map(a=>a.simulationId)).size,hasAccess:accessIds.size>0,accessSimulationId:[...accessIds][0]||null,active:active?{id:active.id,simulationId:active.simulationId,finishedTasks,totalTasks:activeTasks.length,nextTaskId:nextTask?.id,nextTaskTitle:nextTask?.title}:null,recentCompleted:completed[0]||null,recommendations:recommendations.slice(0,2),free};
   },
   getMySimulations(){

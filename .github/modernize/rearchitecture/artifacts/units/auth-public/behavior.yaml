@@ -1,0 +1,23 @@
+unit: auth-public
+side_effects:
+  - source_loc: src/services/mockAdapter.js:1
+    effect: "Create/update demo identity and persist it in browser state."
+    must_preserve: true
+branches:
+  - source_loc: src/main.js:587
+    condition: "Route is auth or register."
+    behavior: "Render authentication form and redirect to pending/protected route after success."
+    must_preserve: true
+error_paths:
+  - source_loc: src/main.js:235
+    trigger: "Supabase authentication rejects credentials or configuration is missing."
+    outcome: "Show translated authentication/configuration error and remain on auth flow."
+    contract: "User-visible error message; no silent demo fallback in Supabase mode."
+    must_preserve: true
+concurrency:
+  model: async
+  tx_boundary:
+    source_loc: src/services/index.js:100
+    scope: "Load or update authenticated session and related user state."
+    isolation: "Supabase service boundary"
+    must_preserve: true

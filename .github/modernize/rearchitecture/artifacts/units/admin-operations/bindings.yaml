@@ -1,0 +1,9 @@
+unit: admin-operations
+bindings:
+  - type: route-declaration
+    name: "#/admin, #/admin-mentors, #/admin-workshops, #/admin-chat"
+    source_loc: src/main.js:602
+    target: "AdminPage, AdminMentorsPage, AdminWorkshopsPage, AdminChatPage"
+    must_appear_in_target: true
+    notes: "Admin operations are guarded by runtime access flags and backend policies in Supabase mode."
+runtime_config: []
