@@ -100,7 +100,7 @@ function stopMentoringRealtime() {
 }
 
 function startMentoringRealtime() {
-  if (!isSupabase || !api.state().user || mentoringRealtimeChannel) return;
+  if (!api.state().user || mentoringRealtimeChannel || !authApi.subscribeToMentoring) return;
   mentoringRealtimeChannel = authApi.subscribeToMentoring(() => {
     if (mentoringRealtimeRefreshTimer) clearTimeout(mentoringRealtimeRefreshTimer);
     mentoringRealtimeRefreshTimer = setTimeout(async () => {
@@ -389,7 +389,7 @@ function render(scroll = false) {
   const [name, id, subId] = value.split("/");
   if (isSupabase && api.state().user) startAppRealtime();
   else stopAppRealtime();
-  if (isSupabase && ['mentoring', 'mentor', 'chat', 'admin-chat'].includes(name)) {
+  if (api.state().user && ['mentoring', 'mentor', 'chat', 'admin-chat'].includes(name)) {
     startMentoringRealtime();
     if (!mentoringPoll) mentoringPoll = setInterval(async () => {
       if (document.hidden || !['mentoring', 'mentor', 'chat', 'admin-chat'].includes(route().split('/')[0])) return;
@@ -520,16 +520,16 @@ function render(scroll = false) {
       break;
     case 'mentoring':
     case 'mentor':
-      view = mentoringError ? `<section class="container page-pad empty-state"><h1>Pendampingan belum dapat dibuka</h1><p>${esc(mentoringError)}</p></section>` : isSupabase ? MentoringPage(mentoringData, name === 'mentoring' ? id : null, name === 'mentor') : '<section class="container page-pad empty-state"><h1>Pendampingan belum tersedia</h1><p>Halaman mentor memerlukan koneksi Supabase dan penugasan oleh admin.</p></section>';
-      if (!mentoringData && !mentoringLoading && !mentoringError && isSupabase) {
+      view = mentoringError ? `<section class="container page-pad empty-state"><h1>Pendampingan belum dapat dibuka</h1><p>${esc(mentoringError)}</p></section>` : MentoringPage(mentoringData, name === 'mentoring' ? id : null, name === 'mentor');
+      if (!mentoringData && !mentoringLoading && !mentoringError && api.state().user) {
         mentoringLoading = true;
         authApi.getMentoringData().then(data => { mentoringData = data; if (['mentoring','mentor'].includes(route().split('/')[0])) render(); })
           .catch(error => { mentoringError = error.message; render(); }).finally(() => { mentoringLoading = false; });
       }
       break;
     case 'chat':
-      view = mentoringError ? `<section class="container page-pad empty-state"><h1>Chat belum dapat dibuka</h1><p>${esc(mentoringError)}</p></section>` : isSupabase ? ChatPage(mentoringData, id || null, mentorAccess, adminAccess) : '<section class="container page-pad empty-state"><h1>Chat belum tersedia</h1><p>Chat mentor memerlukan koneksi Supabase.</p></section>';
-      if (!mentoringData && !mentoringLoading && !mentoringError && isSupabase) {
+      view = mentoringError ? `<section class="container page-pad empty-state"><h1>Chat belum dapat dibuka</h1><p>${esc(mentoringError)}</p></section>` : ChatPage(mentoringData, id || null, mentorAccess, adminAccess);
+      if (!mentoringData && !mentoringLoading && !mentoringError && api.state().user) {
         mentoringLoading = true;
         authApi.getMentoringData(adminAccess).then(data => { mentoringData = data; if (route().split('/')[0] === 'chat') render(); })
           .catch(error => { mentoringError = error.message; render(); }).finally(() => { mentoringLoading = false; });

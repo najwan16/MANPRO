@@ -19,6 +19,7 @@ Mahasiswa sering memilih posisi magang tanpa memahami pekerjaan sehari-hari atau
 - **Penilaian dan feedback:** jawaban terstruktur dinilai secara deterministik dengan rubrik yang transparan.
 - **Progress bertahap:** tugas berikutnya terbuka setelah tugas sebelumnya dikirim.
 - **Artefak portofolio:** hasil kerja, laporan, dan certificate of completion dapat ditinjau atau diunduh.
+- **Chat mentor live:** peserta dapat membuka percakapan, mengirim balasan, dan menerima pembaruan pesan realtime; mode demo memakai sinkronisasi antar-tab browser, sedangkan mode Supabase memakai Realtime.
 - **Simulasi kelompok:** Backend Engineer memperkenalkan pembagian peran API Developer, Database Engineer, dan QA/DevOps.
 - **Mode demo offline:** dapat dicoba tanpa pembayaran nyata; data demo tersimpan di browser.
 - **Mode Supabase development:** menyediakan autentikasi, persistence, katalog, mentoring, dan storage sebagai jalur integrasi backend.
@@ -27,27 +28,27 @@ Mahasiswa sering memilih posisi magang tanpa memahami pekerjaan sehari-hari atau
 
 ### Beranda — memahami nilai produk
 
-![Beranda SiMagang](docs/portfolio/screenshots/home.png)
+<div align="center"><img src="docs/portfolio/screenshots/home.png" alt="Beranda SiMagang" width="1200" /></div>
 
 ### Eksplorasi — memilih simulasi kerja
 
-![Katalog simulasi SiMagang](docs/portfolio/screenshots/explore.png)
+<div align="center"><img src="docs/portfolio/screenshots/explore.png" alt="Katalog simulasi SiMagang" width="1200" /></div>
 
 ### Detail simulasi — melihat studi kasus dan tahapan tugas
 
-![Detail simulasi System Analyst](docs/portfolio/screenshots/system-analyst-detail.png)
+<div align="center"><img src="docs/portfolio/screenshots/system-analyst-detail.png" alt="Detail simulasi System Analyst" width="1200" /></div>
 
 ### Chat mentor — komunikasi proyek
 
-![Chat mentor SiMagang](docs/portfolio/screenshots/chat.png)
+<div align="center"><img src="docs/portfolio/screenshots/chat.png" alt="Chat mentor SiMagang" width="1200" /></div>
 
 ### Sertifikat — bukti penyelesaian latihan
 
-![Sertifikat penyelesaian SiMagang](docs/portfolio/screenshots/certificate.png)
+<div align="center"><img src="docs/portfolio/screenshots/certificate.png" alt="Sertifikat penyelesaian SiMagang" width="1200" /></div>
 
 ### Admin Studio — membuat soal
 
-![Admin Studio pembuat soal](docs/portfolio/screenshots/admin-question-builder.png)
+<div align="center"><img src="docs/portfolio/screenshots/admin-question-builder.png" alt="Admin Studio pembuat soal" width="1200" /></div>
 
 ## Menjalankan aplikasi dengan Supabase Auth
 

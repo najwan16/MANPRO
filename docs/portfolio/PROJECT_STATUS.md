@@ -3,7 +3,9 @@
 **Last updated:** 2026-12-14  
 **Latest regression verification:** `npm test` PASS (33/33), `npm run check` PASS, `npm run build` PASS with the existing approximately 912 kB chunk warning. A focused test now protects System Analyst catalog discoverability and its three embedded fallback tasks.  
 **Documentation verification:** README now reflects the development Supabase workflow, enabled MVP catalog, seed command, and current verification limits.  
-**Portfolio evidence:** captured home, explore, System Analyst detail, chat mentor, certificate, and Admin Studio question-builder screenshots under `docs/portfolio/screenshots/`. The chat and Admin Studio images use the actual project page components with safe showcase fixture data; the certificate image uses safe demo completion data. Fixed Supabase catalog hydration so partial remote rows retain authored local metadata and no longer render missing duration or skills.
+**Portfolio evidence:** captured desktop-width home, explore, System Analyst detail, chat mentor, certificate, and Admin Studio question-builder screenshots under `docs/portfolio/screenshots/`. The chat and Admin Studio images use the actual project page components with safe showcase fixture data; the certificate image uses safe demo completion data. Fixed Supabase catalog hydration so partial remote rows retain authored local metadata and no longer render missing duration or skills.
+
+**Chat status:** `IMPLEMENTED` for demo and Supabase paths. Demo chat persists conversations in browser storage and broadcasts changes between tabs with `BroadcastChannel`/storage events; Supabase chat continues to use `mentoring_messages` Realtime subscriptions. The browser smoke check confirmed that a demo reply appears immediately in the active conversation.
 **Current stage:** PART 04 — Backend Verification & MVP Hardening  
 **Overall status:** `PART_04_IN_PROGRESS`
 

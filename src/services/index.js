@@ -6,7 +6,91 @@ const viteEnv = import.meta.env || {};
 export const isSupabase = viteEnv.VITE_APP_MODE === "supabase";
 export const isDemo = !isSupabase;
 
-export const authApi = isSupabase ? supabaseAdapter : {};
+const DEMO_CHAT_KEY = "simagang:v3:demo-chat";
+
+function readDemoChat() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(DEMO_CHAT_KEY) || "null");
+    return parsed && Array.isArray(parsed.assignments) && Array.isArray(parsed.requests) && Array.isArray(parsed.messages)
+      ? parsed
+      : { assignments: [], requests: [], messages: [], mentors: [], progress: [], chatRooms: [] };
+  } catch {
+    return { assignments: [], requests: [], messages: [], mentors: [], progress: [], chatRooms: [] };
+  }
+}
+
+function writeDemoChat(data) {
+  localStorage.setItem(DEMO_CHAT_KEY, JSON.stringify(data));
+  if (typeof BroadcastChannel !== "undefined") {
+    const channel = new BroadcastChannel("simagang-demo-chat");
+    channel.postMessage({ type: "chat-updated" });
+    channel.close();
+  }
+  return data;
+}
+
+function ensureDemoChat() {
+  const state = readState();
+  const user = state.user;
+  if (!user) return readDemoChat();
+  const chat = readDemoChat();
+  const assignmentId = `demo-assignment-${user.email}`;
+  const hasAccess = (state.entitlements || []).some(item => item.userEmail === user.email);
+  if (!hasAccess) return chat;
+  if (!chat.assignments.some(item => item.id === assignmentId)) {
+    chat.assignments.push({ id: assignmentId, mentor_user_id: "demo-mentor", simulation_id: "system-analyst", participant_user_id: user.email });
+    chat.mentors = [{ user_id: "demo-mentor", name: "Rina Prameswari" }];
+    chat.progress = [{ assignment_id: assignmentId, participant_email: user.email }];
+    chat.chatRooms = [{ assignment_id: assignmentId, room_type: "individual", room_name: "System Analyst · Peserta demo", mentor_name: "Rina Prameswari" }];
+    const requestId = `demo-request-${user.email}`;
+    chat.requests.push({ id: requestId, assignment_id: assignmentId, author_user_id: "demo-mentor", title: "Selamat datang di ruang chat", status: "open", created_at: new Date().toISOString() });
+    chat.messages.push({ id: `demo-message-${user.email}`, request_id: requestId, author_user_id: "demo-mentor", body: "Halo! Saya siap membantu meninjau keputusanmu pada simulasi ini.", created_at: new Date().toISOString() });
+    writeDemoChat(chat);
+  }
+  return chat;
+}
+
+const demoAuthApi = {
+  async getMentoringData() {
+    const chat = ensureDemoChat();
+    return { ...chat, currentUserId: readState().user?.email || null };
+  },
+  async openMentoringRequest(assignmentId, title, body) {
+    const chat = ensureDemoChat();
+    const requestId = `demo-request-${Date.now()}`;
+    const now = new Date().toISOString();
+    chat.requests.push({ id: requestId, assignment_id: assignmentId, author_user_id: readState().user.email, title: String(title).trim(), status: "open", created_at: now, updated_at: now });
+    chat.messages.push({ id: `demo-message-${Date.now()}`, request_id: requestId, author_user_id: readState().user.email, body: String(body).trim(), created_at: now });
+    writeDemoChat(chat);
+    return requestId;
+  },
+  async replyMentoringRequest(requestId, body, close = false) {
+    const chat = ensureDemoChat();
+    const now = new Date().toISOString();
+    chat.messages.push({ id: `demo-message-${Date.now()}`, request_id: requestId, author_user_id: readState().user.email, body: String(body).trim(), created_at: now });
+    const request = chat.requests.find(item => item.id === requestId);
+    if (request) { request.updated_at = now; if (close) request.status = "closed"; }
+    writeDemoChat(chat);
+  },
+  async isCurrentUserAdmin() { return false; },
+  async isCurrentUserMentor() { return false; },
+  subscribeToMentoring(onChange) {
+    const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("simagang-demo-chat") : null;
+    const listener = () => onChange({ table: "mentoring_messages", payload: {} });
+    channel?.addEventListener("message", listener);
+    window.addEventListener("storage", listener);
+    return { channel, listener };
+  },
+  removeMentoringSubscription(subscription) {
+    if (!subscription) return Promise.resolve();
+    subscription.channel?.removeEventListener("message", subscription.listener);
+    subscription.channel?.close();
+    window.removeEventListener("storage", subscription.listener);
+    return Promise.resolve();
+  },
+};
+
+export const authApi = isSupabase ? supabaseAdapter : demoAuthApi;
 
 const persistedMutations = new Set([
   "login", "updateProfile", "checkout", "registerForProgram", "startAttempt", "newAttempt", "restartAttempt",
