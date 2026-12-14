@@ -78,7 +78,7 @@ npm run preview
 - JavaScript menggunakan native ES modules dan Vanilla JS, tanpa React.
 - `npm run demo` berfungsi sebagai preview independen dari bundler Vite (Tailwind utilities tambahan hanya diproses dalam mode Vite; antarmuka utama sudah distyling melalui `styles.css`).
 
-## Jalur demonstrasi investor (6–8 menit)
+## Jalur demonstrasi
 
 1. Beranda `#/home`: mulai dari **Coba Tugas Gratis**.
 2. `#/free`: pilih tiga keputusan mengenai benturan ruang rapat → Submit.
