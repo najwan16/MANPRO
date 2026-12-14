@@ -37,6 +37,18 @@ Mahasiswa sering memilih posisi magang tanpa memahami pekerjaan sehari-hari atau
 
 ![Detail simulasi System Analyst](docs/portfolio/screenshots/system-analyst-detail.png)
 
+### Chat mentor — komunikasi proyek
+
+![Chat mentor SiMagang](docs/portfolio/screenshots/chat.png)
+
+### Sertifikat — bukti penyelesaian latihan
+
+![Sertifikat penyelesaian SiMagang](docs/portfolio/screenshots/certificate.png)
+
+### Admin Studio — membuat soal
+
+![Admin Studio pembuat soal](docs/portfolio/screenshots/admin-question-builder.png)
+
 ## Menjalankan aplikasi dengan Supabase Auth
 
 Membutuhkan **Node.js 20.19+ atau 22.12+** (disarankan Node 22).
