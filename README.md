@@ -28,27 +28,27 @@ Mahasiswa sering memilih posisi magang tanpa memahami pekerjaan sehari-hari atau
 
 ### Beranda — memahami nilai produk
 
-<div align="center"><img src="docs/portfolio/screenshots/home.png" alt="Beranda SiMagang" width="1200" /></div>
+<div align="center"><img src="docs/portfolio/screenshots/home.png" alt="Beranda SiMagang" width="720" /></div>
 
 ### Eksplorasi — memilih simulasi kerja
 
-<div align="center"><img src="docs/portfolio/screenshots/explore.png" alt="Katalog simulasi SiMagang" width="1200" /></div>
+<div align="center"><img src="docs/portfolio/screenshots/explore.png" alt="Katalog simulasi SiMagang" width="720" /></div>
 
 ### Detail simulasi — melihat studi kasus dan tahapan tugas
 
-<div align="center"><img src="docs/portfolio/screenshots/system-analyst-detail.png" alt="Detail simulasi System Analyst" width="1200" /></div>
+<div align="center"><img src="docs/portfolio/screenshots/system-analyst-detail.png" alt="Detail simulasi System Analyst" width="720" /></div>
 
 ### Chat mentor — komunikasi proyek
 
-<div align="center"><img src="docs/portfolio/screenshots/chat.png" alt="Chat mentor SiMagang" width="1200" /></div>
+<div align="center"><img src="docs/portfolio/screenshots/chat.png" alt="Chat mentor SiMagang" width="720" /></div>
 
 ### Sertifikat — bukti penyelesaian latihan
 
-<div align="center"><img src="docs/portfolio/screenshots/certificate.png" alt="Sertifikat penyelesaian SiMagang" width="1200" /></div>
+<div align="center"><img src="docs/portfolio/screenshots/certificate.png" alt="Sertifikat penyelesaian SiMagang" width="720" /></div>
 
 ### Admin Studio — membuat soal
 
-<div align="center"><img src="docs/portfolio/screenshots/admin-question-builder.png" alt="Admin Studio pembuat soal" width="1200" /></div>
+<div align="center"><img src="docs/portfolio/screenshots/admin-question-builder.png" alt="Admin Studio pembuat soal" width="720" /></div>
 
 ## Menjalankan aplikasi dengan Supabase Auth
 
